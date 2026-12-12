@@ -1,6 +1,11 @@
 ---
 import Highlight from "@/components/Highlight.astro";
 import LighthouseScene from "@/components/LighthouseScene.astro";
+import { getCopy, parseEmphasis } from "@/lib/copy";
+
+const { hero } = await getCopy("blog");
+const headingParts = parseEmphasis(hero.heading);
+const parsedLines = hero.lines.map((line) => parseEmphasis(line));
 ---
 
 <section class="relative mt-4 mb-8 night-card bg-card">
@@ -8,17 +13,23 @@ import LighthouseScene from "@/components/LighthouseScene.astro";
   <div class="relative z-10 md:max-w-[56%]">
     <div class="px-5 pt-[250px] md:pt-10 pb-10">
       <h1 class="h1 font-aspekta mb-5">
-        <Highlight>Tech</Highlight> Whiz, <Highlight>Soul</Highlight> Searcher, <Highlight
-          >Dream</Highlight
-        > Chaser
+        {headingParts.map((part) =>
+          part.accent ? <Highlight>{part.text}</Highlight> : part.text
+        )}
       </h1>
       <p class="text-lg text-muted-foreground">
-        Welcome to <span class="font-medium text-strong-accent">tsukie.com</span> — my corner
-        of the internet.<br /> I write about shipping code, learning life the hard
-        way, and trying (sometimes failing) to build something that matters.<br
-        /> Yeah, I use AI to polish. So does everyone.<br /> But the stories, the
-        screwups, the wins, the scars — that's all me.<br /> Legit, original, and
-        100% human 😉
+        {parsedLines.map((parts, idx) => (
+          <>
+            {idx > 0 && <br />}
+            {parts.map((part) =>
+              part.accent ? (
+                <span class="font-medium text-strong-accent">{part.text}</span>
+              ) : (
+                part.text
+              )
+            )}
+          </>
+        ))}
       </p>
     </div>
   </div>

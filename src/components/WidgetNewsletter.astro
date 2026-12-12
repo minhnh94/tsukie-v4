@@ -1,26 +1,29 @@
 ---
+import { getCopy } from '@/lib/copy';
+
+const { widget } = await getCopy('subscribe');
 ---
 <div class="night-card bg-card p-6">
  <div class="text-center mb-6">
- <h3 class="font-aspekta font-[650] mb-1">Discover the coder's life balance!</h3>
- <p class="text-sm text-muted-foreground">Subscribe for insights on coding, life experiences, and my indie journey.</p>
+ <h3 class="font-aspekta font-[650] mb-1">{widget.heading}</h3>
+ <p class="text-sm text-muted-foreground">{widget.body}</p>
  </div>
  <form method="post" action="/api/subscribe" id="subscribe-form-widget">
  <input type="hidden" name="nonce" />
  <div class="mb-2">
- <label class="sr-only" for="newsletter">Your email…</label>
+ <label class="sr-only" for="newsletter">{widget.placeholder}</label>
  <input
  id="newsletter"
  name="email"
  type="email"
  class="form-input py-1 w-full"
- placeholder="Your email…"
+ placeholder={widget.placeholder}
  required
  />
  </div>
  <input type="checkbox" id="18871" name="l" value="18871bcb-292b-451c-b3a3-126779440e75" checked class="hidden" />
  <button class="btn-sm w-full border-transparent bg-primary text-primary-foreground hover:bg-primary/90" type="submit">
- Subscribe
+ {widget.buttonLabel}
  </button>
  </form>
 </div>

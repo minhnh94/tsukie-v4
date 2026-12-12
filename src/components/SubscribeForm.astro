@@ -1,4 +1,7 @@
 ---
+import { getCopy } from '@/lib/copy';
+
+const { form } = await getCopy('subscribe');
 ---
 <form method="post" action="/api/subscribe" id="subscribe-form-main">
   <div class="flex flex-col md:flex-row justify-center max-w-xs mx-auto md:max-w-md md:mx-0">
@@ -7,13 +10,13 @@
       name="email"
       type="email"
       class="form-input w-full mb-2 md:mb-0 md:mr-2"
-      placeholder="Your email"
-      aria-label="Your email…"
+      placeholder={form.placeholder}
+      aria-label={form.ariaLabel}
       required
     />
     <input type="checkbox" id="18871" name="l" value="18871bcb-292b-451c-b3a3-126779440e75" checked class="hidden" />
     <button class="btn border-transparent bg-primary text-primary-foreground hover:bg-primary/90" type="submit">
-      Subscribe
+      {form.buttonLabel}
     </button>
   </div>
 </form>

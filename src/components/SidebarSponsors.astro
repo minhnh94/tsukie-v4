@@ -1,0 +1,15 @@
+---
+import WidgetSponsor from '@/components/WidgetSponsor.astro';
+import { getCopy } from '@/lib/copy';
+
+const { sponsors } = await getCopy('projects');
+---
+{sponsors.map((sponsor) => (
+  <WidgetSponsor
+    title={sponsor.title}
+    pjName={sponsor.name}
+    img={sponsor.img}
+    pjDesc={sponsor.desc}
+    link={sponsor.link}
+  />
+))}

@@ -8,9 +8,12 @@ import MiddleArea from '@/components/MiddleArea.astro';
 import RightSidebar from '@/components/RightSidebar.astro';
 import ArticlesList from '@/components/ArticlesList.astro';
 import WidgetNewsletter from '@/components/WidgetNewsletter.astro';
-import WidgetSponsor from '@/components/WidgetSponsor.astro';
+import SidebarSponsors from '@/components/SidebarSponsors.astro';
 import { getPagesFromDB } from '@/lib/contentFetcher';
+import { getCopy } from '@/lib/copy';
 import { TAG_LATEST } from '@/utils/constants.js';
+
+const copy = await getCopy('blog');
 
 const PAGE_SIZE = 10;
 const pageInfo = await getPagesFromDB();
@@ -33,8 +36,8 @@ const totalPages = Math.max(1, Math.ceil(allItems.length / PAGE_SIZE));
 ---
 
 <BaseLayout
-  title="tsukie - tech, soul, and dream"
-  description="Welcome to Tsukie, a blog where coding, life, and my indie hacker journey converge. As a seasoned software programmer, I'm now dabbling into the part-time indie hacker path and sharing my experiences along the way."
+  title={copy.meta.title}
+  description={copy.meta.description}
   ogUrl="https://tsukie.com/blog"
   ogType="website"
 >
@@ -48,20 +51,7 @@ const totalPages = Math.max(1, Math.ceil(allItems.length / PAGE_SIZE));
         </MiddleArea>
         <RightSidebar>
           <WidgetNewsletter />
-          <WidgetSponsor
-            title="My latest project"
-            pjName="WallCal"
-            img="/images/wallcal-screenshot.webp"
-            pjDesc="The best sticky calendar on desktop background for macOS"
-            link="https://wallcal.app/"
-          />
-          <WidgetSponsor
-            title="My latest project"
-            pjName="Yappiely"
-            img="/images/yappiely-screenshot.png"
-            pjDesc="A lightweight comment platform to engage your readers and grow community"
-            link="https://yappiely.com"
-          />
+          <SidebarSponsors />
         </RightSidebar>
       </div>
     </MainContent>

@@ -1,5 +1,8 @@
 ---
 import FooterIcon from '@/components/FooterIcon.astro';
+import { getCopy } from '@/lib/copy';
+
+const { footer } = await getCopy('site');
 ---
 <footer class="border-t border-border">
   <div class="py-8">
@@ -30,10 +33,10 @@ import FooterIcon from '@/components/FooterIcon.astro';
 
       <div class="text-sm text-muted-foreground flex flex-col md:flex-row gap-1 md:gap-3">
         <!-- Copyright -->
-        <p>Copyright &copy; Minh Hoang Nguyen@tsukie. All rights reserved.</p>
+        <p>{footer.copyright}</p>
         <!-- Privacy policy -->
-        <a href="/privacy-policy" class="text-strong-accent">Privacy Policy</a>
-        <a href="https://uptime.tsukie.com" class="text-strong-accent" target="_blank" rel="noopener noreferrer">System Uptime</a>
+        <a href="/privacy-policy" class="text-strong-accent">{footer.privacyLabel}</a>
+        <a href="https://uptime.tsukie.com" class="text-strong-accent" target="_blank" rel="noopener noreferrer">{footer.uptimeLabel}</a>
       </div>
     </div>
   </div>

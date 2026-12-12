@@ -5,7 +5,7 @@ import SideNavigation from '@/components/SideNavigation.astro';
 import MainContent from '@/components/MainContent.astro';
 import MiddleArea from '@/components/MiddleArea.astro';
 import RightSidebar from '@/components/RightSidebar.astro';
-import WidgetSponsor from '@/components/WidgetSponsor.astro';
+import SidebarSponsors from '@/components/SidebarSponsors.astro';
 import CommentSection from '@/components/CommentSection.astro';
 import UnityPlayer from '@/components/UnityPlayer.jsx';
 import { renderStaticPage } from '@/lib/contentFetcher';
@@ -48,20 +48,7 @@ const { Content } = rendered;
           <CommentSection />
         </MiddleArea>
         <RightSidebar>
-          <WidgetSponsor
-            title="My latest project"
-            pjName="WallCal"
-            img="/images/wallcal-screenshot.webp"
-            pjDesc="The best sticky calendar on desktop background for macOS"
-            link="https://wallcal.app/"
-          />
-          <WidgetSponsor
-            title="My latest project"
-            pjName="Yappiely"
-            img="/images/yappiely-screenshot.png"
-            pjDesc="A lightweight comment platform to engage your readers and grow community"
-            link="https://yappiely.com"
-          />
+          <SidebarSponsors />
         </RightSidebar>
       </div>
     </MainContent>

@@ -1,5 +1,6 @@
 ---
 import ArticlesIsland from '@/components/ArticlesIsland.tsx';
+import { getCopy } from '@/lib/copy';
 
 interface Props {
   items: Array<{
@@ -16,8 +17,9 @@ interface Props {
 }
 
 const { items, tags, totalPages = 1 } = Astro.props;
+const { articlesHeading } = await getCopy('blog');
 ---
 <section>
-  <h2 class="font-aspekta text-xl font-[650] mb-3">Latest Articles</h2>
+  <h2 class="font-aspekta text-xl font-[650] mb-3">{articlesHeading}</h2>
   <ArticlesIsland client:load initialItems={items} tags={tags} totalPages={totalPages} />
 </section>

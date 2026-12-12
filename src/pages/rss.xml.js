@@ -1,12 +1,16 @@
 import rss from '@astrojs/rss';
 import { getPagesFromDB } from '@/lib/contentFetcher';
+import { getCopy } from '@/lib/copy';
 
 export async function GET(context) {
-  const { pages } = await getPagesFromDB();
+  const [{ pages }, blogCopy] = await Promise.all([
+    getPagesFromDB(),
+    getCopy('blog'),
+  ]);
 
   return rss({
-    title: 'tsukie - tech, soul, and dream',
-    description: 'A blog where coding, life, and my indie hacker journey converge.',
+    title: blogCopy.meta.title,
+    description: blogCopy.meta.rssDescription,
     site: context.site,
     items: pages.map((page) => ({
       title: page.title,
