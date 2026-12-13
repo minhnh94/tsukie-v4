@@ -1,15 +1,25 @@
 ---
-const { pjName, pjDesc, pjImg, pjLink, bgImg, category, accent = '#f4d35e' } = Astro.props;
-const icon = pjImg.startsWith('https://') ? pjImg : `/images/${pjImg}`;
+import type { CopyFor } from '@/content.config';
+
+interface Props {
+  project: CopyFor<'projects'>['items'][number];
+  sidebar?: boolean;
+}
+
+const { project, sidebar = false } = Astro.props;
+const { name, desc, img, link, bgImg, category, accent = '#f4d35e' } = project;
+const icon = img.startsWith('https://') ? img : `/images/${img}`;
 ---
 <a
-  class="night-card project"
+  class:list={["night-card", "project", { sidebar }]}
   style={{ '--accent': accent }}
-  href={pjLink}
+  href={link}
   target="_blank"
   rel="nofollow noopener noreferrer"
-  data-project-name={pjName}
-  onclick="window.posthog?.capture('project_clicked', { project_name: this.dataset.projectName, project_link: this.getAttribute('href') })"
+  data-project-name={name}
+  onclick={sidebar
+    ? "window.posthog?.capture('sponsor_link_clicked', { project_name: this.dataset.projectName, link: this.getAttribute('href') })"
+    : "window.posthog?.capture('project_clicked', { project_name: this.dataset.projectName, project_link: this.getAttribute('href') })"}
 >
   <div class="preview">
     <img src={`/images/${bgImg}`} alt="" loading="lazy" />
@@ -20,12 +30,12 @@ const icon = pjImg.startsWith('https://') ? pjImg : `/images/${pjImg}`;
       {category && <span>{category}</span>}
     </div>
     <h3 class="font-aspekta text-lg font-[650]">
-      {pjName}
+      {name}
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 16 16 4M5 4h11v11"/>
       </svg>
     </h3>
-    <p class="text-sm">{pjDesc}</p>
+    <p class="text-sm">{desc}</p>
   </div>
 </a>
 
@@ -44,6 +54,7 @@ const icon = pjImg.startsWith('https://') ? pjImg : `/images/${pjImg}`;
     height: clamp(7rem, 30vw, 9.5rem);
     overflow: hidden;
   }
+  .sidebar .preview { height: auto; aspect-ratio: 2.2; }
   .preview img {
     width: 100%;
     height: 100%;
@@ -84,16 +95,16 @@ const icon = pjImg.startsWith('https://') ? pjImg : `/images/${pjImg}`;
   svg { color: var(--accent); }
   p { color: #c6c9d7; }
   @media (min-width: 640px) and (max-width: 1023px) {
-    .project:last-child:nth-child(odd) {
+    .project:not(.sidebar):last-child:nth-child(odd) {
       grid-column: 1 / -1;
       display: grid;
       grid-template-columns: 1fr 1fr;
     }
-    .project:last-child:nth-child(odd) .preview { height: 100%; }
-    .project:last-child:nth-child(odd) .preview::after {
+    .project:not(.sidebar):last-child:nth-child(odd) .preview { height: 100%; }
+    .project:not(.sidebar):last-child:nth-child(odd) .preview::after {
       background: linear-gradient(to right, transparent 65%, var(--surface));
     }
-    .project:last-child:nth-child(odd) .details { margin-top: 1rem; }
+    .project:not(.sidebar):last-child:nth-child(odd) .details { margin-top: 1rem; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .preview img { transition: transform .35s ease; }

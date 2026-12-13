@@ -6,7 +6,7 @@ import MainContent from '@/components/MainContent.astro';
 import MiddleArea from '@/components/MiddleArea.astro';
 import RightSidebar from '@/components/RightSidebar.astro';
 import WidgetNewsletter from '@/components/WidgetNewsletter.astro';
-import WidgetSponsor from '@/components/WidgetSponsor.astro';
+import SidebarSponsors from '@/components/SidebarSponsors.astro';
 import ShareBtnRow from '@/components/ShareBtnRow.astro';
 ---
 
@@ -101,20 +101,7 @@ import ShareBtnRow from '@/components/ShareBtnRow.astro';
 
         <RightSidebar>
           <WidgetNewsletter />
-          <WidgetSponsor
-            title="My latest project"
-            pjName="WallCal"
-            img="/images/wallcal-screenshot.webp"
-            pjDesc="The best sticky calendar on desktop background for macOS"
-            link="https://wallcal.app/"
-          />
-          <WidgetSponsor
-            title="My latest project"
-            pjName="Yappiely"
-            img="/images/yappiely-screenshot.png"
-            pjDesc="A lightweight comment platform to engage your readers and grow community"
-            link="https://yappiely.com"
-          />
+          <SidebarSponsors />
         </RightSidebar>
       </div>
     </MainContent>

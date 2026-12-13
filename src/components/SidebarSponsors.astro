@@ -1,15 +1,9 @@
 ---
-import WidgetSponsor from '@/components/WidgetSponsor.astro';
+import ProjectCard from '@/components/ProjectCard.astro';
 import { getCopy } from '@/lib/copy';
 
-const { sponsors } = await getCopy('projects');
+const { items } = await getCopy('projects');
 ---
-{sponsors.map((sponsor) => (
-  <WidgetSponsor
-    title={sponsor.title}
-    pjName={sponsor.name}
-    img={sponsor.img}
-    pjDesc={sponsor.desc}
-    link={sponsor.link}
-  />
+{items.filter((project) => project.sidebar).map((project) => (
+  <ProjectCard project={project} sidebar />
 ))}

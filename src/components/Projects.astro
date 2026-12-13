@@ -8,15 +8,7 @@ const copy = await getCopy('projects');
   <h2 class="font-aspekta text-xl font-[650] mb-4">{copy.heading}</h2>
   <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
     {copy.items.map((project) => (
-      <ProjectCard
-        category={project.category}
-        accent={project.accent}
-        pjName={project.name}
-        pjDesc={project.desc}
-        pjImg={project.img}
-        pjLink={project.link}
-        bgImg={project.bgImg}
-      />
+      <ProjectCard project={project} />
     ))}
   </div>
 </section>
