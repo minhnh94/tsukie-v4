@@ -86,6 +86,8 @@ const projectsCopySchema = z.object({
     img: z.string(),
     link: z.string(),
     bgImg: z.string(),
+    category: z.string().optional(),
+    accent: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
   })),
   sponsors: z.array(z.object({
     title: z.string(),

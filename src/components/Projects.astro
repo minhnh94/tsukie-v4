@@ -9,6 +9,8 @@ const copy = await getCopy('projects');
   <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
     {copy.items.map((project) => (
       <ProjectCard
+        category={project.category}
+        accent={project.accent}
         pjName={project.name}
         pjDesc={project.desc}
         pjImg={project.img}
