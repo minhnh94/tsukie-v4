@@ -7,12 +7,8 @@ import MiddleArea from '@/components/MiddleArea.astro';
 import RightSidebar from '@/components/RightSidebar.astro';
 import SidebarSponsors from '@/components/SidebarSponsors.astro';
 import CommentSection from '@/components/CommentSection.astro';
-import UnityPlayer from '@/components/UnityPlayer.jsx';
-import { renderStaticPage } from '@/lib/contentFetcher';
-
-const rendered = await renderStaticPage('endless-defense-description');
-if (!rendered) throw new Error('Static page not found: endless-defense-description');
-const { Content } = rendered;
+import Game from '@/game/Game.astro';
+import { Content } from '@/game/guide.md';
 ---
 
 <BaseLayout
@@ -25,21 +21,9 @@ const { Content } = rendered;
   <Screen>
     <SideNavigation />
     <MainContent>
-      <div class="grow md:flex space-y-8 md:space-y-0 md:space-x-8 pt-12 md:pt-16 pb-16 md:pb-20">
+      <Game />
+      <div class="grow md:flex space-y-8 md:space-y-0 md:space-x-8 pt-8 pb-16">
         <MiddleArea>
-          <h1 class="h1 font-aspekta mb-4">Endless Defense - A tower defense game</h1>
-          <!-- display alert if mobile screen -->
-          <div class="flex items-center p-4 mb-4 text-sm text-destructive border border-destructive/50 rounded-md bg-destructive/10 lg:hidden" role="alert">
-            <svg class="flex-shrink-0 inline w-4 h-4 mr-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-              <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z" />
-            </svg>
-            <span class="sr-only">Info</span>
-            <div>Mobile/tablet not supported. Please use desktop/laptop.</div>
-          </div>
-          <!-- display the game itself if desktop screen -->
-          <div class="hidden lg:block">
-            <UnityPlayer client:visible />
-          </div>
           <div class="my-4">
             <div class="prose ">
               <Content />

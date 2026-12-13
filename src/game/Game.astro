@@ -1,0 +1,194 @@
+---
+import '@fontsource/anton/latin-400.css'
+---
+<section id="defense" aria-label="Endless Defense" tabindex="-1" data-mode="title">
+  <div class="frame">
+    <div class="toolbar">
+      <div class="record">★ &nbsp; BEST &nbsp; <span id="best">0:00</span></div>
+      <div class="stats">
+        <span>HQ <i role="meter" aria-label="HQ health" aria-valuemin="0" aria-valuemax="100"><em id="baseBar"></em></i></span>
+        <span>TANK <i role="meter" aria-label="Tank health" aria-valuemin="0" aria-valuemax="100"><em id="hpBar"></em></i></span>
+        <span>♥ <b id="lives"></b></span><span>LV <b id="level"></b></span>
+        <span>KO <b id="score"></b></span><b id="time"></b>
+      </div>
+      <button id="pause" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+      <button id="sound" aria-label="Mute" title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+      <button id="expand" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+    </div>
+    <div class="screen">
+      <canvas aria-label="Desert arena"></canvas>
+      <div id="status"></div>
+      <div id="shieldTime"></div>
+      <div id="reward" aria-live="polite"></div>
+      <div class="overlay">
+        <div class="copy">
+          <h1>ENDLESS<span>DEFENSE</span></h1>
+          <h2 id="result"></h2>
+          <p id="summary">Protect your HQ. Survive the onslaught.</p>
+          <button id="play" disabled>LOADING</button>
+          <button id="menu">Exit to title</button>
+        </div>
+      </div>
+    </div>
+    <dialog id="briefing" aria-labelledby="mission">
+      <h3 id="mission">PROTECT HQ. <strong>STAY ALIVE.</strong></h3>
+      <div class="tips">
+        <div>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2v28M2 16h28M10 8l6-6 6 6M10 24l6 6 6-6M8 10l-6 6 6 6M24 10l6 6-6 6"/></svg>
+          <b>Move &amp; aim</b>
+          <span class="keyboard">↑ ↓ Drive<br/>← → Turn</span>
+          <span class="touch">Drag right<br/>joystick</span>
+        </div>
+        <div>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><path d="M16 0v10m0 12v10M0 16h10m12 0h10"/><circle cx="16" cy="16" r="2"/></svg>
+          <b>Keep firing</b>
+          <span class="keyboard">Hold<br/>Space</span>
+          <span class="touch">Hold Fire 3s<br/>Tap Auto to stop</span>
+        </div>
+        <div>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l4 9 10 1-7.5 7 2 10-8.5-5-8.5 5 2-10L2 12l10-1z"/></svg>
+          <b>Power up</b>
+          <span>Drive over<br/>pickups</span>
+        </div>
+      </div>
+      <p>Lose HQ or your last tank and it’s over.</p>
+      <button id="deploy" autofocus>LET’S GO</button>
+    </dialog>
+    <div class="pad">
+      <div class="trigger">
+        <button id="fire" aria-pressed="false" aria-describedby="fireHint">FIRE</button>
+        <span id="fireHint">Hold 3s for auto</span>
+      </div>
+      <button id="stick" aria-label="Movement joystick"><span></span></button>
+    </div>
+  </div>
+</section>
+<script>
+  import './game.js'
+</script>
+<style>
+  #defense{margin-top:clamp(16px,4vw,52px);outline:none;user-select:none;color:#fff6dc;font-family:Inter,sans-serif}
+  #defense:fullscreen,#defense.expanded{margin:0;background:#10141c;display:grid;place-items:center;width:100%;height:100dvh}
+  #defense.expanded{position:fixed;inset:0;z-index:9999}
+  .frame{position:relative;container-type:inline-size;width:100%;background:#161b24;border-radius:14px;overflow:hidden;box-shadow:0 14px 35px #0003}
+  :is(:fullscreen,.expanded) .frame{width:min(100vw,176dvh);border-radius:0}
+  .screen{position:relative;aspect-ratio:2;isolation:isolate}
+  canvas,.overlay{position:absolute;inset:0;width:100%;height:100%}
+  canvas{background:linear-gradient(#37a7d9,#ffe8b2 47%,#efa567)}
+  .overlay{display:flex;align-items:center;background:linear-gradient(100deg,#141724f5,#191927bd 26%,transparent 61%),linear-gradient(transparent 68%,#39161766)}
+  .copy{margin-left:7%;margin-top:3%}
+  h1,h2{font:400 10.3cqw/.99 Anton,sans-serif;letter-spacing:-.025em;transform:skew(-8deg);text-shadow:0 .55cqw #231d29,0 .8cqw 1cqw #19122273}
+  h1 span{display:block;color:#ffca36}
+  p{font-size:1.55cqw;font-weight:600;margin:2.4cqw 0;color:white}
+  button{cursor:pointer;touch-action:manipulation}
+  button:active{transform:scale(.96)}
+  #play,#deploy{background:#ffca36;color:#181920;font:400 2.2cqw Anton,sans-serif;letter-spacing:.055em;padding:1.13cqw 3.4cqw;border-radius:.55cqw;box-shadow:0 .45cqw #b8661d}
+  #play::before{content:'▶';font:1.6cqw sans-serif;margin-right:1.25cqw;vertical-align:12%}
+  #play:hover,#deploy:hover{background:#ffdc75}
+  .toolbar,.stats,.pad{display:flex;align-items:center;gap:1.45cqw}
+  .toolbar{height:5.8cqw;padding:0 1.7cqw;font:700 1.45cqw monospace}
+  .toolbar button{padding:.65cqw;border-radius:6px}
+  .toolbar button:hover{background:#ffffff25}
+  svg{width:2.25cqw;height:2.25cqw;fill:none;stroke:currentColor;stroke-width:2}
+  .record,.stats{margin-right:auto}
+  .record,#time{color:#ffca36}
+  .stats{gap:2.4cqw}
+  i{display:inline-block;margin-left:.75cqw;width:12cqw;height:1.32cqw;vertical-align:middle;background:#46434b;border-radius:4px;overflow:hidden}
+  em{display:block;background:#49e695;height:100%;transition:width .15s,background-color .2s}
+  [data-mode=title] .toolbar{position:absolute;top:2%;width:100%;z-index:2;text-shadow:0 1px 3px #000}
+  [data-mode=title] .toolbar button{background:#181922a6}
+  [data-mode=playing] .overlay,[data-mode=title] :is(.stats,h2,#menu),#pause,.record,h1,.pad{display:none}
+  [data-mode=playing] #pause,[data-mode=title] :is(.record,h1){display:block}
+  #menu{margin-left:3cqw;font-size:1.7cqw;text-decoration:underline}
+  #status{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);font:bold 1.7cqw monospace;white-space:nowrap;padding:.45cqw 1cqw;background:#131823da;border-radius:5px}
+  #status:empty{display:none}
+  #reward,#shieldTime{position:absolute;pointer-events:none;transform:translate(-50%,-50%);white-space:nowrap;font:bold max(10px,1.45cqw) monospace;background:#121b29ed;border-radius:5px;padding:.26em .5em}
+  #reward:empty,#shieldTime:empty,[data-mode=title] :is(#reward,#shieldTime,#status){display:none}
+  #shieldTime{color:#75f8ff;border:1px solid currentColor}
+  #shieldTime.urgent{color:#ffce51}
+  .pad{--size:clamp(90px,26cqw,130px);align-items:center;justify-content:space-between;background:#121823;padding:14px 8cqw}
+  .pad button{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;border-radius:50%;display:grid;place-items:center}
+  #stick{width:var(--size);aspect-ratio:1;background:radial-gradient(circle,#1b2431 45%,#2d3949 46%,#1b2533 68%);border:2px solid #475568;box-shadow:inset 0 4px 16px #0008}
+  #stick span{pointer-events:none;width:47%;aspect-ratio:1;border-radius:100%;background:linear-gradient(#61778d,#394859);border:2px solid #91bad0;box-shadow:0 4px 9px #0008}
+  .trigger{display:grid;justify-items:center;gap:8px}
+  #fire{width:calc(var(--size)*.82);aspect-ratio:1;font:400 calc(var(--size)*.22) Anton,sans-serif;letter-spacing:.045em;color:#231c17;background:radial-gradient(circle,#ffd552 57%,#db9123 58% 62%,#111923 63% 66%,transparent 67%),conic-gradient(#fff5be var(--progress,0%),#475568 0)}
+  #fire[aria-pressed=true]{background:radial-gradient(circle,#50eed6 58%,#199687 59% 62%,#121823 63% 66%,#75ffed 67%)}
+  #fireHint{font:600 clamp(10px,1.6cqw,13px) Inter,sans-serif;color:#dae5ee;white-space:nowrap}
+  [data-mode=destroying] .overlay,:is([data-mode=destroying],[data-mode=over]) :is(#reward,#status,#shieldTime){display:none}
+  #briefing{position:fixed;inset:0;margin:auto;width:min(92vw,560px);max-width:none;max-height:none;text-align:center;border:1px solid #525967;border-radius:18px;background:#151c27;color:#fff6dc;padding:clamp(16px,3vw,28px);box-shadow:0 22px 70px #0009}
+  #briefing::backdrop{background:#090e19bb;backdrop-filter:blur(5px)}
+  #briefing h3{font:400 clamp(23px,6.5vw,42px)/1.15 Anton,sans-serif;transform:skew(-6deg)}
+  #briefing strong{color:#ffca36;font-weight:400}
+  .tips{display:grid;grid-template-columns:repeat(3,1fr);margin-top:clamp(16px,4vw,26px)}
+  .tips>div+div{border-left:1px solid #ffffff24}
+  .tips svg{margin:0 auto 9px;width:32px;height:32px;color:#61ece0;stroke-linejoin:round}
+  .tips div:nth-child(2) svg{color:#ff987e}
+  .tips div:last-child svg{color:#ffca36}
+  .tips b{display:block;font-size:clamp(12px,3.45vw,17px);margin-bottom:4px}
+  .tips span{display:block;color:#c1ccda;font-size:clamp(11px,3vw,15px);line-height:1.35}
+  .tips .touch{display:none}
+  #briefing p{margin:clamp(15px,3vw,22px) 0;font-size:clamp(12px,3vw,15px);color:#f8e7ce}
+  #deploy{font-size:20px;border-radius:7px;box-shadow:0 4px #b8661d;padding:9px 38px}
+  @media(max-height:420px){
+    #briefing{padding:12px 16px 16px}
+    #briefing h3{font-size:26px}
+    .tips{margin-top:12px}
+    .tips svg{width:24px;height:24px;margin-bottom:4px}
+    #briefing p{margin:10px 0}
+    #deploy{font-size:17px;padding:6px 38px}
+  }
+  @media(any-pointer:coarse),(max-width:740px){
+    .tips .touch{display:block}
+    .tips .keyboard{display:none}
+    #defense{margin-inline:-15px}
+    .toolbar{height:max(40px,8.5cqw);gap:1cqw;font-size:2.3cqw}
+    .toolbar button{padding:1.5cqw}
+    svg{width:4cqw;height:4cqw}
+    .stats{gap:1.6cqw}
+    i{width:10cqw;height:2cqw}
+    p,#menu{font-size:2.4cqw}
+    #play{font-size:3cqw}
+    .copy{margin-top:6%} [data-mode=title] p{max-width:43cqw} #status{font-size:2.7cqw}
+    [data-mode=playing] .pad{display:flex}
+    #defense:is(:fullscreen,.expanded){margin:0}
+    [data-mode=title]:is(:fullscreen,.expanded) .frame{width:min(100vw,200dvh)}
+  }
+  @media (orientation:landscape) and (any-pointer:coarse),(orientation:landscape) and (max-width:740px){
+    [data-mode=playing] .frame{display:grid;grid-template-columns:16% 68% 16%;align-items:center;max-width:244dvh;margin-inline:auto}
+    [data-mode=playing] .toolbar{grid-column:1/-1;grid-row:1;height:clamp(34px,6.5cqw,50px);font-size:clamp(11px,2cqw,16px)}
+    [data-mode=playing] .screen{grid-column:2;grid-row:2}
+    [data-mode=playing] .pad{display:contents;--size:min(14cqw,125px)}
+    #stick,.trigger{grid-row:2;justify-self:center}
+    #stick{grid-column:3}
+    .trigger{grid-column:1}
+    #fireHint{white-space:normal;text-align:center;line-height:1.3;max-width:13cqw}
+    [data-mode=playing]:is(:fullscreen,.expanded) .frame{width:min(100vw,244dvh)}
+    [data-mode=playing] .toolbar button{padding:1cqw}
+    [data-mode=playing] svg{width:min(4cqw,26px);height:min(4cqw,26px)}
+  }
+  @media (orientation:portrait) and (any-pointer:coarse),(orientation:portrait) and (max-width:740px){
+    #defense{
+      --toolbar-height:clamp(42px,11vw,58px);
+      --stick-size:clamp(88px,25vw,124px);
+      --pad-height:calc(var(--stick-size) + 32px + env(safe-area-inset-bottom,0px));
+      --field-height:calc(100dvh - var(--toolbar-height) - var(--pad-height) - 8px);
+    }
+    #defense .frame{max-width:min(100%,70dvh);margin-inline:auto}
+    #defense .toolbar{height:var(--toolbar-height);font-size:clamp(10px,2.7cqw,16px)}
+    .toolbar button{padding:1.8cqw}
+    .toolbar svg{width:5cqw;height:5cqw}
+    .screen{aspect-ratio:1/2;width:min(100%,var(--field-height) / 2);margin-inline:auto}
+    .pad{--size:var(--stick-size);height:var(--pad-height);padding:12px 7cqw calc(12px + env(safe-area-inset-bottom,0px))}
+    [data-mode=title] .screen{width:100%;aspect-ratio:3/4}
+    .overlay{justify-content:center;text-align:center;background:linear-gradient(#121824cd,transparent 40%,transparent 60%,#121824ee)}
+    .copy{margin:0;display:flex;align-items:center;flex-direction:column;justify-content:center;width:100%;height:100%;gap:4cqw}
+    [data-mode=title] .copy{justify-content:flex-end;padding:0 0 6cqw;gap:3cqw}
+    h1{position:absolute;top:13%;font-size:11cqw}
+    h2{font-size:15cqw}
+    [data-mode=title] .copy p,.copy p,#menu{max-width:none;margin:0;font-size:3.6cqw}
+    #play{font-size:5.2cqw;padding:2.6cqw 9cqw;border-radius:1.5cqw;box-shadow:0 1cqw #b8661d}
+    #play::before{font-size:4cqw}
+    #status,#shieldTime,#reward{font-size:clamp(11px,3cqw,15px)}
+    :is([data-mode=over],[data-mode=paused]) .overlay{background:#111722bb}
+  }
+</style>
