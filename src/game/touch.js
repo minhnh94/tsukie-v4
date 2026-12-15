@@ -30,27 +30,27 @@ export function followCursor(p, goal) {
 }
 export function controls(root, arena, camera) {
   let drag, mouse;
-  root.addEventListener("pointerleave", () => {
-    mouse = null;
-  });
   root.addEventListener("pointerdown", (e) => {
     if (
       root.dataset.mode !== "playing" ||
       e.target.closest("button") ||
       drag ||
-      e.pointerType === "mouse"
+      mouse
     )
       return;
-    mouse = null;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     root.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+    const pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.pointerType === "mouse") mouse = pointer;
+    else drag = { ...pointer, dx: 0, dy: 0 };
   });
   root.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") {
-      mouse =
-        root.dataset.mode === "playing" && !drag && !e.target.closest("button")
-          ? { x: e.clientX, y: e.clientY }
-          : null;
+    if (mouse?.id === e.pointerId) {
+      if (!(e.buttons & 1)) mouse = null;
+      else {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      }
       return;
     }
     if (drag?.id !== e.pointerId) return;
@@ -62,9 +62,12 @@ export function controls(root, arena, camera) {
     drag.x = e.clientX - drag.dx * 32;
     drag.y = e.clientY - drag.dy * 32;
   });
-  root.addEventListener("lostpointercapture", (e) => {
+  function release(e) {
+    if (e.pointerId === mouse?.id) mouse = null;
     if (e.pointerId === drag?.id) drag = null;
-  });
+  }
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+    root.addEventListener(event, release);
   return {
     reset() {
       mouse = null;

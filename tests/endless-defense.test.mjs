@@ -75,7 +75,7 @@ test("portrait keeps the HQ centered and all arena edges in view", () => {
     else assert.ok(player.x > 50 && Math.abs(player.y - 50) < 0.001);
   }
 });
-import { movement, followCursor } from "../src/game/touch.js";
+import { controls, movement, followCursor } from "../src/game/touch.js";
 import { cards, draw, pairs } from "../src/game/upgrades.js";
 function advance(run, seconds) {
   for (let i = 0; i < seconds * 120; i++) run.tick(1 / 120);
@@ -470,4 +470,64 @@ test("cursor steering rounds HQ, reaches a stationary pointer and stops", () => 
 test("cursor steering stays straight when the destination is before HQ", () => {
   const input = followCursor({ x: 4, z: 0 }, { x: 1.5, z: 0 });
   assert.deepEqual(input, { x: -1, z: 0 });
+});
+
+test("desktop drives only while left is held, touch still uses relative drag", () => {
+  const root = new EventTarget();
+  root.dataset = { mode: "playing" };
+  root.closest = () => null;
+  const captures = [];
+  root.setPointerCapture = (id) => captures.push(id);
+  const pad = controls(
+    root,
+    {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 400,
+      }),
+    },
+    arenaCamera(),
+  );
+  const read = () => pad.read({ x: 1.3, z: 0 });
+  const idle = { x: 0, z: 0 };
+  function send(type, props = {}) {
+    root.dispatchEvent(
+      Object.assign(new Event(type), {
+        pointerType: "mouse",
+        pointerId: 1,
+        clientX: 750,
+        clientY: 200,
+        button: 0,
+        buttons: 1,
+        ...props,
+      }),
+    );
+  }
+  send("pointermove", { buttons: 0 });
+  send("pointerdown", { button: 2, buttons: 2 });
+  assert.deepEqual(read(), idle);
+  assert.deepEqual(captures, []);
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    send("pointerdown");
+    assert.deepEqual(read(), { x: 1, z: 0 });
+    send("pointermove", { clientY: 380 });
+    assert.ok(read().z > 0);
+    send(end, { clientX: 950, buttons: 0 });
+    assert.deepEqual(read(), idle);
+  }
+  send("pointerdown");
+  send("pointermove", { buttons: 2 });
+  assert.deepEqual(read(), idle);
+  send("pointerdown");
+  pad.reset();
+  send("pointermove");
+  assert.deepEqual(read(), idle);
+  send("pointerdown", { pointerType: "touch" });
+  assert.deepEqual(read(), idle);
+  send("pointermove", { pointerType: "touch", clientX: 680 });
+  assert.deepEqual(read(), { x: -1, z: 0 });
+  send("pointerup", { pointerType: "touch" });
+  assert.deepEqual(read(), idle);
 });

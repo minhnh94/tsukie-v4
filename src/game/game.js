@@ -454,7 +454,7 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 if (matchMedia("(pointer:fine)").matches)
-  write("summary", "Move mouse to drive · Collect teal gems");
+  write("summary", "Hold left click to drive · Collect teal gems");
 save();
 el("play").disabled = false;
 
