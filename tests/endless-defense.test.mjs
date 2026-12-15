@@ -75,7 +75,7 @@ test("portrait keeps the HQ centered and all arena edges in view", () => {
     else assert.ok(player.x > 50 && Math.abs(player.y - 50) < 0.001);
   }
 });
-import { movement } from "../src/game/touch.js";
+import { movement, followCursor } from "../src/game/touch.js";
 import { cards, draw, pairs } from "../src/game/upgrades.js";
 function advance(run, seconds) {
   for (let i = 0; i < seconds * 120; i++) run.tick(1 / 120);
@@ -98,11 +98,12 @@ test("eight-way movement follows screen axes without steering or diagonal boost"
       }
   }
 });
-test("manual aim is independent, charge ring boosts reload", () => {
+test("automatic aim is independent, charge ring boosts reload", () => {
   const r = new Run();
-  r.tick(0.01, { x: 0, z: 1, aim: Math.PI });
+  r.enemies = [{ x: 1.3, z: 3, type: 0, health: 2, cool: 1 }];
+  r.tick(0.01, { x: 1, z: 0 });
   assert.ok(Math.abs(r.p.a - (Math.PI * 0.01) / 0.8) < 1e-10);
-  assert.equal(r.p.hull, Math.PI / 2);
+  assert.equal(r.p.hull, 0);
   const boosted = r.p.cool;
   r.p.x = 4;
   r.p.cool = 0;
@@ -442,4 +443,31 @@ test("every projectile contact emits its own explosion at the point of impact", 
   r.projectiles(0.01);
   assert.equal(events.filter(([k]) => k === "shellImpact").length, 3);
   assert.equal(events.at(-1)[0], "edge");
+});
+
+test("mouse destinations match the arena in both orientations, even during shake", () => {
+  const camera = arenaCamera();
+  for (const portrait of [false, true]) {
+    camera.resize(portrait);
+    const p = { x: 4.2, z: -2.1 };
+    const screen = camera.project(p);
+    camera.shake(0.07, 0.02);
+    const goal = camera.ground(screen.x / 100, screen.y / 100);
+    assert.ok(Math.hypot(goal.x - p.x, goal.z - p.z) < 1e-6);
+  }
+});
+test("cursor steering rounds HQ, reaches a stationary pointer and stops", () => {
+  const r = quietRun();
+  const goal = { x: -3, z: 0 };
+  for (let i = 0; i < 240; i++) {
+    r.tick(1 / 60, followCursor(r.p, goal));
+    assert.ok(Math.hypot(r.p.x, r.p.z) >= 0.95 - 1e-6);
+  }
+  assert.ok(Math.hypot(r.p.x - goal.x, r.p.z - goal.z) < 0.04);
+  assert.deepEqual(followCursor(r.p, goal), { x: 0, z: 0 });
+});
+
+test("cursor steering stays straight when the destination is before HQ", () => {
+  const input = followCursor({ x: 4, z: 0 }, { x: 1.5, z: 0 });
+  assert.deepEqual(input, { x: -1, z: 0 });
 });

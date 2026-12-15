@@ -5,6 +5,7 @@ import { draw, pairs, instant, slots, cards } from "./upgrades.js";
 const pace = 0.7;
 const draftInterval = 25;
 const bossTimes = [45, 105, 150];
+export const hqClearance = 0.95;
 export const X = 6.8,
   Z = 3.4;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -14,7 +15,7 @@ function move(p, a, d) {
   p.x += Math.cos(a) * d;
   p.z += Math.sin(a) * d;
 }
-function confine(p) {
+export function confine(p) {
   p.x = clamp(p.x, X - 0.32);
   p.z = clamp(p.z, Z - 0.32);
 }
@@ -250,13 +251,12 @@ export class Run {
       bounces: source === this.p ? this.skills.bounce || 0 : 0,
     });
   }
-  weapons(dt, input) {
+  weapons(dt) {
     const { p, base: b, skills: s, t } = this;
     const target = this.nearest(p);
     this.charged = dist(p, b) <= 2.25;
-    if (input.aim != null || target)
-      p.a = traverse(p.a, input.aim ?? angle(p, target), dt, 0.8);
-    if ((p.cool -= dt) <= 0 && (target || input.aim != null)) {
+    if (target) p.a = traverse(p.a, angle(p, target), dt, 0.8);
+    if ((p.cool -= dt) <= 0 && target) {
       const rail = this.meta.chassis === "rail";
       p.cool =
         ((this.boosted ? 0.5 : 1) * (rail ? 0.72 : 0.36)) /
@@ -534,7 +534,8 @@ export class Run {
     p.x += input.x * dt * pace * 3.6;
     p.z += input.z * dt * pace * 3.6;
     if (input.x || input.z) p.hull = Math.atan2(input.z, input.x);
-    if (dist(p, b) < 0.95) move(p, angle(b, p), 0.95 - dist(p, b));
+    if (dist(p, b) < hqClearance)
+      move(p, angle(b, p), hqClearance - dist(p, b));
     confine(p);
     this.moving = Math.hypot(p.x - oldX, p.z - oldZ) > dt * 0.25;
     if (this.tier) this.missionStep(input);
@@ -591,7 +592,7 @@ export class Run {
         gun.cool = 3.6;
       } else this.spawn(Math.floor(Math.random() * 4), type);
     }
-    this.weapons(dt, input);
+    this.weapons(dt);
     this.enemiesStep(dt);
     this.projectiles(dt);
     this.enemies = this.enemies.filter((e) => e.health > 0);

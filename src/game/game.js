@@ -25,7 +25,6 @@ const fx = overlay(el("fx"), graphics.arenaView);
 const pad = controls(root, el("arena"), graphics.arenaView);
 let run = null,
   mode = "title",
-  auto = true,
   last = 0,
   stop = 0,
   until = 0,
@@ -371,10 +370,6 @@ function hud() {
 }
 el("pause").onclick = pause;
 el("shop").onclick = workshop;
-el("aim").onclick = () => {
-  auto = !auto;
-  write("aim", auto ? "AUTO" : "MOUSE");
-};
 el("sound").onclick = () => {
   meta.mute = !meta.mute;
   if (meta.mute) muteAudio();
@@ -383,9 +378,6 @@ el("sound").onclick = () => {
 };
 el("play").onclick = () => start(tier);
 el("modes").onclick = selectMode;
-window.addEventListener("keydown", (e) => {
-  if (!e.repeat && ["KeyP", "Escape"].includes(e.code)) pause();
-});
 window.addEventListener("blur", () => {
   if (mode === "playing") pause();
 });
@@ -410,7 +402,7 @@ function frame(ms) {
       stop -= dt;
       step = 0;
     } else {
-      const input = pad.read(run.p, auto);
+      const input = pad.read(run.p);
       const count = Math.ceil(dt * 120);
       for (let i = 0; i < count; i++) {
         run.tick(dt / count, input);
@@ -462,7 +454,7 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 if (matchMedia("(pointer:fine)").matches)
-  write("summary", "WASD to drive · Collect teal gems");
+  write("summary", "Move mouse to drive · Collect teal gems");
 save();
 el("play").disabled = false;
 

@@ -30,6 +30,12 @@ export function arenaCamera() {
     get portrait() {
       return portrait;
     },
+    // Map normalized pointer coordinates to the ground without camera shake.
+    ground(u, v) {
+      const right = (2 * u - 1) * camera.right;
+      const down = ((2 * v - 1) * camera.top * origin.length()) / origin.y;
+      return portrait ? { x: -down, z: right } : { x: right, z: down };
+    },
     heading(angle) {
       return portrait ? angle - Math.PI / 2 : angle;
     },

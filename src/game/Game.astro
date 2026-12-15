@@ -10,7 +10,6 @@ import '@fontsource/anton/latin-400.css'
       <label>TANK <i><b id="hpBar"></b></i></label>
     </div>
     <strong id="time">0:00</strong>
-    <button id="aim" aria-label="Toggle automatic or mouse aim">AUTO</button>
     <button id="sound" aria-label="Toggle sound">SFX</button>
     <button id="pause" aria-label="Pause">Ⅱ</button>
   </header>
@@ -84,8 +83,8 @@ em{grid-row:span 2;font:normal 32px system-ui;color:var(--mint);min-width:36px;t
 #notice{position:absolute;top:16%;text-align:center;font:24px Anton;text-shadow:0 2px 5px black;pointer-events:none}
 [data-mode=title] header{z-index:2}
 [data-mode=title] #arena{position:absolute;width:100%;height:100%;background:#ffa871}
-[data-mode=title] :is(#meters,#time,#pause,#aim,footer),#defense:not([data-mode=title]) :is(#home,#record){display:none}
-@media(pointer:coarse){#aim{display:none}}
+[data-mode=title] :is(#meters,#time,#pause,footer),#defense:not([data-mode=title]) :is(#home,#record){display:none}
+
 @media(orientation:landscape){#home{align-items:flex-start;justify-content:center;padding:5vw;gap:5vh}h1{font-size:min(8vw,12vh)}#home div{width:min(36vw,345px)}}
 @media(max-height:520px){#home{gap:3vh;padding:4vw}#home div{gap:7px}header{top:4px}footer{bottom:4px}.primary{font-size:22px;padding:10px}#panel article{max-width:650px} [data-mode=draft] #options{grid-template-columns:repeat(3,1fr)}[data-mode=draft] #options button:has(em){display:flex;flex-direction:column;text-align:center;padding:8px}}
 @media(max-width:460px){header{gap:5px;padding:0 9px}header button{padding:0 6px}}
