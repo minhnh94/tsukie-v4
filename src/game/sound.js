@@ -65,3 +65,16 @@ export function chime(notes) {
     osc.stop(start + 0.37);
   });
 }
+export function thump(big) {
+  if (!context) return;
+  const osc = context.createOscillator(),
+    gain = context.createGain(),
+    t = context.currentTime;
+  osc.frequency.setValueAtTime(big ? 105 : 180, t);
+  osc.frequency.exponentialRampToValueAtTime(35, t + 0.11);
+  gain.gain.setValueAtTime(big ? 0.23 : 0.08, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + (big ? 0.28 : 0.09));
+  osc.connect(gain).connect(output);
+  osc.start();
+  osc.stop(t + 0.3);
+}

@@ -1,43 +1,18 @@
 ---
-import BaseLayout from '@/layouts/BaseLayout.astro';
-import Screen from '@/components/Screen.astro';
-import SideNavigation from '@/components/SideNavigation.astro';
-import MainContent from '@/components/MainContent.astro';
-import MiddleArea from '@/components/MiddleArea.astro';
-import RightSidebar from '@/components/RightSidebar.astro';
-import SidebarSponsors from '@/components/SidebarSponsors.astro';
-import CommentSection from '@/components/CommentSection.astro';
 import Game from '@/game/Game.astro';
-import { Content } from '@/game/guide.md';
+import PostHog from '@/components/posthog.astro';
 ---
-
-<BaseLayout
-  title="Endless Defense – Can you last 5 minutes?"
-  description="One tank. One HQ. Endless waves. Grab power-ups and defend your base. Play free in your browser on mobile or desktop."
-  ogImage="https://tsukie.com/images/endless-defense-challenge.jpg"
-  ogImageAlt="A teal tank races ahead of an explosion. Endless Defense asks, “Can you last 5 minutes?” Play free at tsukie.com."
-  ogImageWidth="1600"
-  ogImageHeight="840"
-  ogUrl="https://tsukie.com/projects/endless-defense"
-  ogType="article"
->
-  <Screen>
-    <SideNavigation />
-    <MainContent>
-      <Game />
-      <div class="grow md:flex space-y-8 md:space-y-0 md:space-x-8 pt-8 pb-16">
-        <MiddleArea>
-          <div class="my-4">
-            <div class="prose ">
-              <Content />
-            </div>
-          </div>
-          <CommentSection />
-        </MiddleArea>
-        <RightSidebar>
-          <SidebarSponsors />
-        </RightSidebar>
-      </div>
-    </MainContent>
-  </Screen>
-</BaseLayout>
+<html lang="en">
+ <head>
+ <meta charset="utf-8"/>
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+ <meta name="theme-color" content="#101824"/>
+ <title>Endless Defense</title>
+ <meta name="description" content="Drive a teal tank, build wild weapon combos and defend HQ against endless waves. Play free on mobile or desktop."/>
+ <link rel="canonical" href="https://tsukie.com/projects/endless-defense"/>
+ <meta property="og:title" content="Endless Defense"/>
+ <meta property="og:image" content="https://tsukie.com/images/endless-defense-challenge.jpg"/>
+ <PostHog/>
+ </head>
+ <body style="margin:0"><Game/></body>
+</html>

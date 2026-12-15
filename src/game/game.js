@@ -1,12 +1,13 @@
-import { collapse } from "./collapse";
-import { mobileControls } from "./touch";
-import { enableAudio, muteAudio, play, chime } from "./sound";
-import { colors } from "./effects";
-import { Run, hp } from "./simulation";
+import { missions, settle } from "./missions.js";
+import { controls } from "./touch";
+import { enableAudio, muteAudio, play, chime, thump } from "./sound";
+import { Run } from "./simulation";
 import { view } from "./view";
-
-const root = document.querySelector("#defense");
-const el = (id) => root.querySelector("#" + id);
+import { overlay } from "./overlay";
+import { cards, instant, pairs, shop, slots } from "./upgrades";
+import { collapse } from "./collapse";
+const el = (id) => document.getElementById(id);
+const root = el("defense");
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 function write(id, value) {
@@ -14,306 +15,455 @@ function write(id, value) {
 }
 let graphics;
 try {
-  graphics = view(root.querySelector("canvas"));
+  graphics = view(el("world"));
 } catch (e) {
-  write("summary", "Enable WebGL 2 to play in this browser.");
+  write("summary", "Enable WebGL 2 to play.");
   write("play", "UNAVAILABLE");
   throw e;
 }
+const fx = overlay(el("fx"), graphics.arenaView);
+const pad = controls(root, el("arena"), graphics.arenaView);
 let run = null,
   mode = "title",
+  auto = true,
   last = 0,
-  best = 0,
-  notice = "",
+  stop = 0,
   until = 0,
-  muted = false,
-  reward,
-  advanceCollapse;
-const keys = new Set();
+  advance,
+  afterglow = 0,
+  victoryTime = 0,
+  beatIndex = 0,
+  beat = 0;
+const meta = { scrap: 0, chassis: "standard", best: 0 };
 try {
-  best = Number(localStorage.getItem("defense.best")) || 0;
+  Object.assign(meta, JSON.parse(localStorage.getItem("defense.workshop")));
+  meta.best = Math.max(
+    meta.best,
+    Number(localStorage.getItem("defense.best")) || 0,
+  );
 } catch {}
-write("best", clock(best));
+let tier = Math.min(missions.length - 1, (meta.cleared || 0) + 1);
+function save() {
+  try {
+    localStorage.setItem("defense.workshop", JSON.stringify(meta));
+    localStorage.setItem("defense.best", meta.best);
+  } catch {}
+  write("wallet", meta.scrap + " SCRAP");
 
-const touch = mobileControls(
-  el("stick"),
-  el("fire"),
-  el("fireHint"),
-  () => run.queueFire(),
-  () => {
-    if (!muted) chime([659, 988]);
-  },
-);
-const rewards = ["UPGRADED", "HQ REPAIRED", "INVINCIBLE", "+1 LIFE"];
-const samples = ["upgrade", "repair", "shield", "life"];
-function effect(kind, point, type) {
-  if (kind === "drop") {
-    if (!muted) chime([659, 880]);
-    return;
-  }
-  if (kind === "pickup") {
-    reward = { x: point.x, z: point.z, start: run.t };
-    graphics.collect(point, type);
-    if (type === 1) graphics.collect(run.base, type);
-    write("reward", rewards[type]);
-    el("reward").style.color = "#" + colors[type].toString(16).padStart(6, "0");
-    if (!muted) play(samples[type], 0.52);
-    return;
-  }
-  graphics.burst(kind, point);
-  if (kind === "hit") {
-    notice = point === run.p ? "TANK HIT" : "HQ HIT";
-    until = run.t + 0.52;
-    if (!muted) play("impact", 0.5, 0.71);
-    return;
-  }
-  if (kind === "collapse" || kind === "rupture") {
-    if (!muted) {
-      if (kind === "collapse") play("collapse", 0.94);
-      else play("boom", 0.32, 1.2 + Math.random() * 0.4);
-    }
-    return;
-  }
-  const volume = { fire: 0.6, enemyFire: 0.19, impact: 0.24, boom: 0.67 }[kind];
-  if (!muted && volume) play(kind, volume, 0.94 + Math.random() * 0.12);
+  write("play", tier ? "MISSION " + tier + " · 3:00" : "ENDLESS");
+  write(
+    "record",
+    "★ " + (meta.cleared || 0) + " / " + (missions.length - 1) + " CLEARED",
+  );
+  write("sound", meta.mute ? "OFF" : "SFX");
 }
 function change(next) {
   mode = root.dataset.mode = next;
-  keys.clear();
-  touch.reset();
-  if (run) run.p.queued = false;
-  if (mode === "destroying") {
-    advanceCollapse = collapse(effect);
-    return;
+  pad.reset();
+  el("panel").hidden = ["playing", "title", "ending", "victory"].includes(next);
+  el("options").replaceChildren();
+  el("panel").firstElementChild.scrollTop = 0;
+  el("notice").hidden = next !== "playing";
+}
+function panel(next, tag, title) {
+  change(next);
+  write("tag", tag);
+  write("heading", title);
+}
+function button(name, fn, desc, icon, primary = false) {
+  const b = document.createElement("button");
+  b.textContent = name;
+  if (desc) {
+    const symbol = document.createElement("em"),
+      detail = document.createElement("span");
+    symbol.textContent = icon;
+    detail.textContent = desc;
+    b.prepend(symbol);
+    b.append(detail);
   }
-  if (mode === "playing") {
-    root.focus({ preventScroll: true });
-    root.scrollIntoView({ block: "nearest" });
-    return;
+  b.disabled = !fn;
+  b.onclick = fn;
+  if (primary) b.className = "primary";
+  el("options").append(b);
+}
+function selectMode() {
+  const back = mode;
+  panel("select", "Defend HQ · Stay alive", "Choose a run");
+  button("Endless", () => start(0), "Best " + clock(meta.best), "∞");
+  for (let i = 1; i < missions.length; i++) {
+    const [name, modifier] = missions[i];
+    const unlocked = i <= (meta.cleared || 0) + 1;
+    button(
+      name,
+      unlocked ? () => start(i) : null,
+      modifier,
+      unlocked ? String(i) : "–",
+    );
   }
-  if (mode === "title") {
-    run = null;
-    write("summary", "Protect your HQ. Survive the onslaught.");
-    write("play", "PLAY NOW");
-  } else {
-    const record = mode === "over" && Math.floor(run.t) > best;
-    if (record) {
-      best = Math.floor(run.t);
-      write("best", clock(best));
-      try {
-        localStorage.setItem("defense.best", String(best));
-      } catch {}
+  button("Back", () => (back === "title" ? change("title") : results()));
+}
+function workshop() {
+  const back = mode;
+  function render() {
+    panel("shop", meta.scrap + " SCRAP", "Workshop");
+    button(
+      tier ? "MISSION " + tier : "ENDLESS",
+      () => start(tier),
+      null,
+      null,
+      true,
+    );
+    button("Back", () => (back === "title" ? change("title") : results()));
+    for (const [k, [name, desc, base, max]] of Object.entries({
+      ...shop,
+      standard: ["Scout", "Balanced starter", 0, 1],
+    })) {
+      const rank = k === "standard" ? 1 : meta[k] || 0,
+        cost = base * (rank + 1);
+      const equip = max === 1 && rank;
+      const label = equip
+        ? meta.chassis === k
+          ? "EQUIPPED"
+          : "EQUIP"
+        : rank === max
+          ? "MAX"
+          : cost + " SCRAP";
+      const buy = () => {
+        if (!equip) {
+          meta.scrap -= cost;
+          meta[k] = rank + 1;
+        }
+        if (max === 1) meta.chassis = k;
+        save();
+        render();
+      };
+      button(
+        name + " · " + label,
+        equip || (rank < max && meta.scrap >= cost) ? buy : null,
+        desc,
+        max === 1 ? "◆" : rank + "/" + max,
+      );
     }
-    write(
-      "result",
-      mode === "paused" ? "PAUSED" : record ? "NEW BEST" : "GAME OVER",
+  }
+  render();
+}
+function notify(msg, duration = 1.55) {
+  write("notice", msg);
+  until = run.t + duration;
+}
+function effect(kind, p, data) {
+  const sound = !meta.mute;
+  if (kind === "victory") {
+    graphics.burst("boom", p);
+    if (sound) chime([392, 494, 587, 784, 988, 1175, 1568]);
+    return;
+  }
+  if (kind === "dodge") {
+    if (sound) chime([760, 1140]);
+    return;
+  }
+  if (["stand", "rescue", "relief"].includes(kind)) {
+    notify(
+      {
+        stand: "LAST STAND · GET REPAIR",
+        rescue: "TANK + HQ REPAIRED",
+        relief: "REGROUP · ARMOR RESTORED",
+      }[kind],
+      2,
     );
-    write(
-      "summary",
-      (run.over || "Run paused") +
-        "  ·  " +
-        clock(run.t) +
-        "  ·  " +
-        run.score +
-        " KOs",
+    if (sound) chime([330, 494, 659]);
+    return;
+  }
+  if (["number", "arc", "laser"].includes(kind)) {
+    fx.add(kind, p, data);
+    if (kind === "laser" && sound) thump(true);
+    return;
+  }
+  if (kind === "xp") {
+    graphics.burst(kind, p);
+    if (sound) chime([440 * Math.pow(2, (run.xp % 10) / 10)]);
+    return;
+  }
+  if (kind === "fusion") {
+    notify("EVOLVED · " + p, 3);
+    if (!sound) return;
+    chime([392, 523, 659, 784, 1046]);
+    return;
+  }
+
+  if (kind === "boss") {
+    notify(
+      run.tier && run.remaining <= 30
+        ? "FINAL ASSAULT"
+        : run.phase && run.t % 180 < 0.1
+          ? "BOSS + SPEEDERS"
+          : "BOSS INBOUND",
     );
-    write("play", mode === "paused" ? "RESUME" : "RETRY");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      el("fx").animate(
+        [{ boxShadow: "inset 0 0 95px #ff1538" }, { boxShadow: "none" }],
+        650,
+      );
+    if (sound) chime([440, 880, 440, 880]);
+    return;
+  }
+  if (kind === "loot")
+    notify(
+      p ? (cards[p] || instant[p])[0] + " · +10 Scrap" : "Repair · +10 Scrap",
+    );
+  if (kind === "pulse" || kind === "loot") {
+    if (sound) chime([330, 660, 990]);
+    return;
+  }
+  if (kind === "edge" || kind === "shellImpact") {
+    graphics.burst(kind, p);
+    if (sound && kind === "shellImpact") play("impact", 0.34, 1.07);
+    return;
+  }
+  if (kind === "slam") stop = 0.03;
+  if (kind === "hit" && p === run.p)
+    el("hpBar").parentElement.animate(
+      [{ background: "#ff6438" }, { background: "transparent" }],
+      400,
+    );
+  graphics.burst(kind, p);
+  if (sound) {
+    if (kind === "fire" || kind === "boom") thump(kind === "boom");
+    play(
+      kind === "hit" ? "impact" : kind === "rupture" ? "boom" : kind,
+      kind === "fire" ? 0.17 : 0.38,
+      0.94 + Math.random() * 0.12,
+    );
   }
 }
-function start() {
-  if (!muted) enableAudio();
-  if (mode !== "paused") {
-    run = new Run(effect);
-    until = 0;
-    reward = null;
-    write("reward", "");
-    if (!muted) chime([330, 495, 660]);
-  }
+function start(selected) {
+  tier = selected;
+  if (!meta.mute) enableAudio();
+  fx.clear();
+  run = new Run(effect, { ...meta, tier });
+  afterglow = beatIndex = 0;
+  until = stop = beat = 0;
+  write("notice", "");
   change("playing");
+  if (tier) notify(tier === 1 ? "DEFEND HQ · 3:00" : missions[tier][1], 2.5);
   hud();
-  graphics.draw(run, performance.now() / 1000, 0);
+}
+function draft() {
+  const owned = Object.keys(run.skills);
+  panel(
+    "draft",
+    "Level " + run.level + " · " + owned.length + "/" + slots + " weapons",
+    "Pick an upgrade",
+  );
+  if (!meta.mute) chime([523, 659, 784, 1046]);
+  for (const k of run.draft) {
+    const [name, desc, icon] = cards[k] || instant[k],
+      rank = (run.skills[k] || 0) + 1;
+    const [a, b, fusion] = pairs.find(([a, b]) => k === a || k === b) || [];
+    const other = k === a ? b : a;
+    button(
+      name + (instant[k] ? "" : " · " + rank + "/3"),
+      () => {
+        run.choose(k);
+        change("playing");
+        if (!meta.mute) play("upgrade");
+      },
+      run.skills[other]
+        ? desc + " · Pair with " + cards[other][0] + " for " + fusion
+        : desc,
+      icon,
+    );
+  }
+  if (run.rerolls && !run.draft.every((k) => instant[k]))
+    button("REROLL × " + run.rerolls, () => {
+      run.reroll();
+      draft();
+    });
 }
 function pause() {
-  if (mode === "playing") change("paused");
-}
-const briefing = el("briefing");
-el("play").onclick = () => {
-  if (mode !== "title") return start();
-  if (!muted) enableAudio();
-  briefing.showModal();
-};
-el("deploy").onclick = () => {
-  briefing.close();
-  start();
-};
-el("pause").onclick = pause;
-el("menu").onclick = () => change("title");
-el("sound").onclick = () => {
-  muted = !muted;
-  el("waves").setAttribute(
-    "d",
-    muted ? "M16 9l6 6m0-6-6 6" : "M16 8q4 4 0 8M19 5q7 7 0 14",
-  );
-  el("sound").setAttribute("aria-label", muted ? "Unmute" : "Mute");
-  if (muted) muteAudio();
-  else {
-    enableAudio();
-    chime([660]);
-  }
-  root.focus({ preventScroll: true });
-};
-el("expand").onclick = async () => {
-  if (document.fullscreenElement) await document.exitFullscreen();
-  else if (root.classList.contains("expanded"))
-    root.classList.remove("expanded");
-  else
-    try {
-      await root.requestFullscreen();
-    } catch {
-      root.classList.add("expanded");
-    }
-  root.focus({ preventScroll: true });
-};
-const controls = [
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "KeyW",
-  "KeyA",
-  "KeyS",
-  "KeyD",
-  "Space",
-];
-window.addEventListener("keydown", (e) => {
-  if (
-    e.metaKey ||
-    e.altKey ||
-    e.ctrlKey ||
-    e.target.matches("input,textarea,[contenteditable=true]")
-  )
+  if (mode === "paused") {
+    change("playing");
     return;
-  if (briefing.open) return;
-  if (e.code === "Escape") root.classList.remove("expanded");
-  if ((e.code === "KeyP" || e.code === "Escape") && !e.repeat) {
-    if (mode === "paused" && e.code === "KeyP") start();
-    else pause();
   }
-  if (mode !== "playing" || !controls.includes(e.code)) return;
-  e.preventDefault();
-  if (e.code === "Space" && !e.repeat) run.queueFire();
-  keys.add(e.code);
-});
-window.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", pause);
-matchMedia("(orientation: portrait)").addEventListener("change", () => {
-  if (mode === "playing" && !document.fullscreenElement)
-    root.scrollIntoView({ block: "nearest" });
-});
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) pause();
-});
-function health(id, fraction) {
-  const bar = el(id);
-  const percent = Math.round(fraction * 100);
-  if (bar.parentElement.getAttribute("aria-valuenow") === String(percent))
-    return;
-  bar.parentElement.setAttribute("aria-valuenow", String(percent));
-  bar.style.width = percent + "%";
-  bar.style.backgroundColor =
-    fraction > 0.55 ? "#49e695" : fraction > 0.25 ? "#ffca36" : "#ff5262";
+  if (mode !== "playing") return;
+  panel("paused", missions[tier][0] + " · " + run.score + " KO", "Paused");
+  button("RESUME", () => change("playing"), null, null, true);
+  button("End run & collect Scrap", finish);
 }
-function placeLabel(label, point, offset) {
-  const { x, y } = graphics.arenaView.project(point);
-  if (graphics.arenaView.portrait) offset /= 2;
-  label.style.left = Math.max(14, Math.min(86, x)) + "%";
-  label.style.top = (y < offset + 6 ? y + offset : y - offset) + "%";
+function finish() {
+  settle(run, meta);
+  if (run.won) tier = Math.min(missions.length - 1, run.tier + 1);
+  save();
+  results();
+  if (!run.won && !meta.mute) chime([330, 247, 165]);
 }
-const down = (a, b) => Number(keys.has(a) || keys.has(b));
-function hud() {
-  const { p, t, lives, score, base } = run;
-  health("baseBar", base.health / 200);
-  health("hpBar", p.health / hp[p.level]);
-  write("lives", lives);
-  write("level", p.level + 1);
-  write("score", score);
-  write("time", clock(t));
-  const active = p.shield > 0 && p.health > 0;
-  write("shieldTime", active ? "◆ " + Math.ceil(p.shield) + "s" : "");
-  if (active) {
-    placeLabel(el("shieldTime"), p, 14);
-    el("shieldTime").classList.toggle(
-      "urgent",
-      p.shieldDuration === 10 && p.shield <= 3,
+function results() {
+  const stats = run.score + " KO · +" + run.scrap + " Scrap";
+  if (run.tier) {
+    const result = run.won
+      ? "Mission " + run.tier + " clear"
+      : !run.over
+        ? "Run ended"
+        : run.base.health <= 0
+          ? "HQ lost"
+          : "Tank lost";
+    panel("over", stats, result);
+    const detail = document.createElement("p");
+    detail.textContent = run.won
+      ? run.tier === missions.length - 1
+        ? "All missions cleared"
+        : "Next · " + missions[tier][0] + " — " + missions[tier][1]
+      : clock(Math.ceil(run.remaining)) + " left";
+    el("options").append(detail);
+  } else {
+    panel(
+      "over",
+      stats +
+        " · " +
+        (run.delta > 0
+          ? "New best +" + run.delta + "s"
+          : Math.abs(run.delta) + "s from best"),
+      clock(run.t),
     );
   }
-  if (reward) {
-    const age = t - reward.start;
-    if (age >= 1.25) {
-      reward = null;
-      write("reward", "");
-    } else {
-      placeLabel(el("reward"), reward, 24 + age * 6);
-      el("reward").style.opacity = Math.min(1, (1.25 - age) * 4);
-    }
-  }
-  write(
-    "status",
-    p.respawn
-      ? "RESPAWNING"
-      : until > t
-        ? notice
-        : p.slow
-          ? "SLOWED " + Math.ceil(p.slow) + "s"
-          : "",
+  button(
+    run.won && tier > run.tier ? "NEXT MISSION" : "PLAY AGAIN",
+    () => start(tier),
+    null,
+    null,
+    true,
   );
+  button("WORKSHOP · " + meta.scrap + " SCRAP", workshop);
+  button("Choose mode", selectMode);
 }
-let visible = true,
-  lastRender = -Infinity;
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  if (!visible) pause();
-}).observe(root);
-function finish() {
-  change("over");
-  if (!muted) chime([330, 247, 165]);
+function hud() {
+  const bar = (id, n) =>
+    (el(id).style.transform = "scaleX(" + Math.max(0, n) + ")");
+  bar("baseBar", run.base.health / run.base.max);
+  bar("hpBar", run.p.health / run.p.max);
+  bar("xp", run.progress);
+  bar("combo", run.combo / 2);
+  write("kills", run.score + " KO ×" + run.multiplier);
+  write("level", "LV " + run.level);
+  write("time", clock(tier ? Math.ceil(run.remaining) : run.t));
+  el("time").classList.toggle("urgent", !!tier && run.remaining <= 30);
+  el("meters").classList.toggle(
+    "critical",
+    run.p.health / run.p.max < 0.2 || run.base.health / run.base.max < 0.2,
+  );
+  write(
+    "charge",
+    run.standUntil > run.t
+      ? "LAST STAND ×2"
+      : run.dodgeUntil > run.t
+        ? "DODGE ×2"
+        : run.blitz > run.t
+          ? "BLITZ ×2"
+          : run.p.shield > 0
+            ? "RAM · " + Math.ceil(run.p.shield) + "s"
+            : run.charged
+              ? "⚡ +30% FIRE"
+              : "",
+  );
+  if (tier && run.remaining <= 5 && run.remaining > 0)
+    write("notice", Math.ceil(run.remaining));
+  else if (run.t >= until) write("notice", "");
 }
+el("pause").onclick = pause;
+el("shop").onclick = workshop;
+el("aim").onclick = () => {
+  auto = !auto;
+  write("aim", auto ? "AUTO" : "MOUSE");
+};
+el("sound").onclick = () => {
+  meta.mute = !meta.mute;
+  if (meta.mute) muteAudio();
+  else enableAudio();
+  save();
+};
+el("play").onclick = () => start(tier);
+el("modes").onclick = selectMode;
+window.addEventListener("keydown", (e) => {
+  if (!e.repeat && ["KeyP", "Escape"].includes(e.code)) pause();
+});
+window.addEventListener("blur", () => {
+  if (mode === "playing") pause();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && mode === "playing") pause();
+});
 function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000);
   last = ms;
-  if (
-    visible &&
-    (mode === "playing" ||
-      mode === "destroying" ||
-      ms - lastRender >= 1000 / 30)
-  ) {
-    lastRender = ms;
-    if (mode === "playing") {
-      const pad = touch.read(ms, graphics.arenaView.heading(run.p.a));
-      const input = {
-        drive: down("ArrowUp", "KeyW") - down("ArrowDown", "KeyS"),
-        turn: down("ArrowRight", "KeyD") - down("ArrowLeft", "KeyA"),
-        ...pad.movement,
-        fire: pad.fire || keys.has("Space"),
-      };
-      const steps = Math.ceil(dt * 120);
-      for (let i = 0; i < steps; i++) run.tick(dt / steps, input);
-      hud();
-      if (run.over) {
-        if (run.base.health === 0) change("destroying");
-        else finish();
+  let animate =
+    mode === "title" ||
+    mode === "playing" ||
+    mode === "ending" ||
+    mode === "victory";
+  if (mode === "over" && afterglow > 0) {
+    afterglow -= dt;
+    animate = true;
+  }
+  let step = dt;
+  if (mode === "playing") {
+    if (stop > 0) {
+      stop -= dt;
+      step = 0;
+    } else {
+      const input = pad.read(run.p, auto);
+      const count = Math.ceil(dt * 120);
+      for (let i = 0; i < count; i++) {
+        run.tick(dt / count, input);
+        if (stop > 0) break;
       }
+      hud();
+      if (run.t >= beat) {
+        const finale = tier && run.remaining <= 30;
+        beat =
+          run.t +
+          (finale ? 0.28 + run.remaining * 0.01 : 0.6 / (1 + run.phase * 0.16));
+        if (finale && !meta.mute) {
+          thump(true);
+          chime([[147, 220, 294, 330, 147, 220, 392, 330][beatIndex++ % 8]]);
+        }
+        if (!meta.mute && run.phase) thump(false);
+      }
+      if (run.won) {
+        victoryTime = 0;
+        change("victory");
+        run.enemies = [];
+        run.shots = [];
+        run.strike = null;
+        run.pulse = run.t;
+      } else if (run.over) {
+        if (!run.base.health) {
+          advance = collapse(effect);
+          change("ending");
+        } else {
+          afterglow = 1.65;
+          effect("boom", run.p);
+          finish();
+        }
+      } else if (run.draft) draft();
     }
-    let animationDt = mode === "paused" ? 0 : dt;
-    if (mode === "destroying") {
-      const { slow, finished } = advanceCollapse(dt);
-      if (slow) animationDt *= 0.44;
-      if (finished) finish();
-    }
-    graphics.draw(run, ms / 1000, animationDt);
+  } else if (mode === "victory") {
+    victoryTime += dt;
+    run.pulse = run.t - victoryTime * 0.53;
+    if (victoryTime >= 0.8) finish();
+  } else if (mode === "ending") {
+    const state = advance(dt);
+    if (state.slow) step *= 0.44;
+    if (state.finished) finish();
+  }
+  if (animate) {
+    graphics.draw(run, ms / 1000, step);
+    fx.draw(run, step);
   }
   requestAnimationFrame(frame);
 }
-change("title");
+if (matchMedia("(pointer:fine)").matches)
+  write("summary", "WASD to drive · Collect teal gems");
+save();
 el("play").disabled = false;
+
 requestAnimationFrame(frame);

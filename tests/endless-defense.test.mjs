@@ -1,217 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Run } from "../src/game/simulation.js";
-function advance(run, seconds, fire = false) {
-  for (let i = 0; i < seconds * 120; i++)
-    run.tick(1 / 120, { drive: 0, turn: 0, fire });
-}
-test("opening enemies use the original level clock", () => {
-  const run = new Run();
-  for (const e of run.enemies) assert.ok(e.cool >= 11 && e.cool <= 20);
-  advance(run, 8);
-  assert.equal(run.shots.length, 0);
-  assert.equal(run.base.health, 200);
-  run.t = 30;
-  run.spawn(0, 0, 0);
-  assert.equal(run.enemies.at(-1).cool, 0);
-});
-test("a direct hit scores once, with a cooldown", () => {
-  const run = new Run();
-  advance(run, 0.6, true);
-  assert.equal(run.score, 1);
-  assert.equal(run.shots.length, 0);
-});
-test("drops every 20 seconds with guaranteed upgrades every minute", () => {
-  const drops = [];
-  const run = new Run((kind, item) => {
-    if (kind === "drop") drops.push(item.type);
-  });
-  run.spawns = [];
-  run.enemies = [];
-  advance(run, 121);
-  assert.equal(drops.length, 6);
-  assert.deepEqual(
-    drops.filter((_, i) => i % 3 === 2),
-    [0, 0],
-  );
-});
-test("upgrade spreads, healing, armor, repair and shield", () => {
-  const run = new Run();
-  for (const n of [1, 2, 3, 5]) {
-    run.shots = [];
-    run.p.cool = 0;
-    advance(run, 1 / 120, true);
-    assert.equal(run.shots.length, n);
-    if (n !== 5) run.collect(0);
-  }
-  run.p.shield = 0;
-  run.damage(run.p, 3);
-  assert.equal(run.p.health, 23);
-  run.collect(2);
-  run.damage(run.p, 10, true);
-  assert.equal(run.p.slow, 0);
-  assert.equal(run.p.health, 23);
-  run.damage(run.base, 30);
-  run.collect(1);
-  assert.equal(run.base.health, 195);
-});
-test("a spare life respawns a basic tank, then final loss ends play", () => {
-  const run = new Run();
-  run.collect(3);
-  run.collect(0);
-  run.p.shield = 0;
-  run.damage(run.p, 100);
-  advance(run, 2.1);
-  assert.equal(run.p.level, 0);
-  assert.equal(run.lives, 1);
-  run.p.shield = 0;
-  run.damage(run.p, 100);
-  assert.equal(run.over, "Last tank lost");
-});
-test("HQ loss freezes time, and a new run resets the field", () => {
-  const run = new Run();
-  run.damage(run.base, 200);
-  advance(run, 1);
-  assert.equal(run.t, 0);
-  assert.equal(run.over, "HQ destroyed");
-  assert.equal(new Run().base.health, 200);
-});
-test("quick taps survive frame boundaries and queue one shot through reload", () => {
-  const fires = [];
-  const run = new Run((kind) => {
-    if (kind === "fire") fires.push(run.t);
-  });
-  run.queueFire();
-  advance(run, 0.95);
-  run.queueFire();
-  run.queueFire();
-  advance(run, 0.04);
-  assert.equal(fires.length, 1);
-  advance(run, 1.2);
-  assert.equal(fires.length, 2);
-  assert.ok(fires[1] - fires[0] >= 1 - 1e-9);
-});
-test("holding fire repeats without queuing a shot after release", () => {
-  let shots = 0;
-  const run = new Run((kind) => {
-    if (kind === "fire") shots++;
-  });
-  advance(run, 2.2, true);
-  advance(run, 1.1);
-  assert.equal(shots, 3);
-});
-test("armored hits emit impacts at contact, then a separate kill blast", () => {
-  const effects = [];
-  const run = new Run((kind, point) => effects.push([kind, point.x]));
-  run.enemies[1].health = 2;
-  advance(run, 1.5, true);
-  assert.deepEqual(
-    effects.map(([k]) => k),
-    ["fire", "impact", "fire", "impact", "boom"],
-  );
-  assert.ok(effects[3][1] < effects[4][1]);
-});
-test("enemy shots burst against shields, HQ and the edge", () => {
-  const events = [];
-  const run = new Run((k) => events.push(k));
-  run.shots = [1.3, 0.4, 6.79].map((x) => ({ x, z: 0, a: 0, type: 0 }));
-  advance(run, 1 / 120);
-  assert.equal(events.filter((k) => k === "impact").length, 3);
-  assert.equal(run.p.health, 14);
-  assert.equal(run.base.health, 198);
-});
-
-import { mobileControls, steer } from "../src/game/touch.js";
-function padFixture() {
-  const button = () => ({
-    style: { setProperty() {} },
-    firstElementChild: { style: {} },
-    setPointerCapture() {},
-    setAttribute() {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
-  });
-  const stick = button(),
-    fire = button(),
-    hint = {};
-  const press = { pointerId: 2, type: "pointerdown", preventDefault() {} };
-  const up = { pointerId: 2, type: "pointerup" };
-  const run = new Run();
-  let locks = 0;
-  const pad = mobileControls(
-    stick,
-    fire,
-    hint,
-    () => run.queueFire(),
-    () => locks++,
-  );
-  return { stick, fire, press, up, pad, run, locks: () => locks };
-}
-test("steering has a dead zone, aim-only range and shortest turn across 180 degrees", () => {
-  assert.deepEqual(steer(0.01, 0.01, 0), { turn: 0, drive: 0 });
-  assert.deepEqual(steer(0, -0.25, 0), { turn: -1, drive: 0 });
-  assert.equal(steer(-1, -0.01, Math.PI - 0.05).turn > 0, true);
-  assert.equal(steer(-1, 0, 0).drive, 0);
-});
-test("simultaneous drag and fire, lock through release, tap to stop", () => {
-  const { stick, fire, press, up, pad, run, locks } = padFixture();
-  stick.onpointerdown({ ...press, pointerId: 1, clientX: 90, clientY: 50 });
-  const before = performance.now();
-  fire.onpointerdown(press);
-  const after = performance.now();
-  assert.deepEqual(pad.read(before + 2999, 0), {
-    fire: true,
-    movement: { turn: 0, drive: 1 },
-  });
-  assert.equal(locks(), 0);
-  pad.read(after + 3000, 0);
-  fire.onpointerup(up);
-  assert.equal(locks(), 1);
-  assert.equal(fire.textContent, "AUTO");
-  assert.equal(pad.read(after + 8000, 0).fire, true);
-  assert.equal(pad.read(after + 8000, 0).movement.drive, 1);
-  advance(run, 2.25, pad.read(after + 8000, 0).fire);
-  run.p.queued = false;
-  fire.onpointerdown(press);
-  assert.equal(run.p.queued, false);
-  assert.equal(pad.read(after + 8100, 0).fire, false);
-  stick.onpointercancel({ pointerId: 1 });
-  assert.equal(pad.read(after + 8100, 0).movement, null);
-});
-test("short presses, cancelled holds and reset leave auto-fire off", () => {
-  const { fire, press, up, pad, run, locks } = padFixture();
-  fire.onpointerdown(press);
-  fire.onpointerup(up);
-  assert.ok(run.p.queued);
-  assert.equal(pad.read(performance.now() + 5000, 0).fire, false);
-  fire.onpointerdown(press);
-  fire.onpointercancel({ ...up, type: "pointercancel" });
-  assert.equal(pad.read(performance.now() + 5000, 0).fire, false);
-  assert.equal(locks(), 0);
-  fire.onpointerdown(press);
-  pad.read(performance.now() + 3001, 0);
-  pad.reset();
-  assert.equal(pad.read(performance.now() + 5000, 0).fire, false);
-});
-test("all pickups identify their effect, shield lasts ten seconds and does not reset on hits", () => {
-  const collected = [];
-  const run = new Run((kind, point, type) => {
-    if (kind === "pickup") collected.push(type);
-  });
-  run.enemies = [];
-  run.spawns = [];
-  for (const i of [0, 1, 2, 3]) run.collect(i);
-  assert.deepEqual(collected, [0, 1, 2, 3]);
-  assert.equal(run.p.shieldDuration, 10);
-  advance(run, 7.1);
-  assert.ok(run.p.shield < 3 && run.p.shield > 2.8);
-  run.damage(run.p, 3);
-  assert.equal(run.p.health, 18);
-  advance(run, 3);
-  assert.equal(run.p.shield, 0);
-  run.damage(run.p, 3);
-  assert.equal(run.p.health, 15);
-});
-
 import { collapse } from "../src/game/collapse.js";
 import { wreckage } from "../src/game/wreck.js";
 import { Scene } from "three";
@@ -286,29 +75,371 @@ test("portrait keeps the HQ centered and all arena edges in view", () => {
     else assert.ok(player.x > 50 && Math.abs(player.y - 50) < 0.001);
   }
 });
-test("screen directions match joystick driving after rotation during a run", () => {
-  const view = arenaCamera(),
-    run = new Run();
-  run.enemies = [];
-  run.spawns = [];
-  run.p.x = 3;
-  run.p.z = 1.5;
-  for (const tall of [false, true, false]) {
-    view.resize(tall);
-    for (const [x, y] of [
-      [1, 0],
-      [0, -1],
-      [-1, 0],
-      [0, 1],
-    ]) {
-      for (let n = 0; n < 240; n++)
-        run.tick(1 / 120, steer(0.25 * x, 0.25 * y, view.heading(run.p.a)));
-      const start = view.project(run.p);
-      for (let n = 0; n < 10; n++)
-        run.tick(1 / 120, steer(x, y, view.heading(run.p.a)));
-      const end = view.project(run.p);
-      assert.ok((end.x - start.x) * x + (end.y - start.y) * y > 0);
-    }
+import { movement } from "../src/game/touch.js";
+import { cards, draw, pairs } from "../src/game/upgrades.js";
+function advance(run, seconds) {
+  for (let i = 0; i < seconds * 120; i++) run.tick(1 / 120);
+}
+test("eight-way movement follows screen axes without steering or diagonal boost", () => {
+  const view = arenaCamera();
+  for (const portrait of [true, false]) {
+    view.resize(portrait);
+    for (const x of [-1, 0, 1])
+      for (const y of [-1, 0, 1]) {
+        if (!x && !y) continue;
+        const run = new Run(),
+          dir = movement(x, y, portrait);
+        assert.ok(Math.abs(Math.hypot(dir.x, dir.z) - 1) < 0.001);
+        const start = view.project(run.p);
+        run.tick(1 / 120, dir);
+        const end = view.project(run.p);
+        assert.ok((end.x - start.x) * x + (end.y - start.y) * y > 0);
+        assert.equal(run.volleys, 1);
+      }
   }
-  assert.ok(run.t > 24);
+});
+test("manual aim is independent, charge ring boosts reload", () => {
+  const r = new Run();
+  r.tick(0.01, { x: 0, z: 1, aim: Math.PI });
+  assert.ok(Math.abs(r.p.a - (Math.PI * 0.01) / 0.8) < 1e-10);
+  assert.equal(r.p.hull, Math.PI / 2);
+  const boosted = r.p.cool;
+  r.p.x = 4;
+  r.p.cool = 0;
+  r.tick(0.01);
+  assert.ok(Math.abs(r.p.cool / boosted - 1.3) < 0.001);
+});
+test("kills score once, drop XP, build a short-lived streak and freeze for a draft", () => {
+  const r = new Run(() => {}, { reroll: 1 });
+  r.nextSpawn = Infinity;
+  r.need = 4;
+  r.spawn(0, 0);
+  r.spawn(1, 0);
+  for (const e of r.enemies) {
+    r.hit(e, 10, r.p);
+    r.hit(e, 10, r.p);
+  }
+  assert.equal(r.score, 4);
+  assert.equal(
+    r.items.reduce((n, i) => n + i.value, 0),
+    4,
+  );
+  advance(r, 5);
+  assert.equal(r.streak, 0);
+  assert.equal(r.xp, 0);
+  for (const i of r.items) {
+    i.x = r.p.x;
+    i.z = r.p.z;
+  }
+  advance(r, 1);
+  assert.equal(r.xp, 4);
+  assert.ok(!r.draft);
+  advance(r, 20);
+
+  assert.equal(new Set(r.draft).size, 3);
+  const t = r.t;
+  advance(r, 1);
+  assert.equal(r.t, t);
+  const previous = r.draft;
+  r.reroll();
+  assert.ok(r.draft.every((k) => !previous.includes(k)));
+  assert.equal(r.rerolls, 0);
+  const k = r.draft[0];
+  r.choose(k);
+  assert.equal(r.skills[k], 1);
+  r.tick(0.01);
+  assert.ok(r.t > t);
+});
+test("paired upgrades evolve once, and maxed builds still draft three rewards", () => {
+  const run = new Run();
+  for (const k of Object.keys(cards))
+    for (let i = 0; i < 4; i++) run.upgrade(k);
+  assert.equal(Object.keys(run.skills).length, 4);
+  assert.equal(run.fusions.size, 2);
+  for (const [a, b, name] of pairs) {
+    const other = new Run();
+    for (let i = 0; i < 3; i++) {
+      other.upgrade(a);
+      other.upgrade(b);
+    }
+    assert.ok(other.fusions.has(name));
+  }
+  assert.deepEqual(draw(run.skills).sort(), ["blitz", "repair", "rush"]);
+  run.upgrade("rush");
+  assert.equal(run.p.shield, 5);
+  run.upgrade("blitz");
+  assert.equal(run.blitz, 10);
+  run.base.health = 1;
+  run.upgrade("repair");
+  assert.equal(run.base.health, 41);
+});
+test("boss warns for 2.5 seconds and chest upgrades an equipped weapon without pausing", () => {
+  const r = new Run();
+  r.enemies = [];
+  r.t = 44.999;
+  r.nextSpawn = Infinity;
+  r.nextCrate = Infinity;
+  r.tick(0.01);
+  const boss = r.enemies.find((e) => e.boss);
+  assert.ok(boss);
+  boss.cool = 0;
+  r.tick(0.01);
+  assert.equal(boss.beam.end - r.t, 2.5);
+  const a = boss.beam.a;
+  r.p.z += 1;
+  r.tick(0.01);
+  assert.equal(boss.beam.a, a);
+  r.hit(boss, 1000, r.p);
+  const chest = r.items.find((i) => i.kind === "chest");
+  r.upgrade("saw");
+  r.p.x = chest.x;
+  r.p.z = chest.z;
+  r.tick(0.01);
+  assert.deepEqual(r.skills, { saw: 2 });
+  const t = r.t;
+  advance(r, 1);
+  assert.ok(r.t > t);
+});
+test("workshop bonuses apply on a fresh run and either loss ends simulation", () => {
+  for (const key of ["base", "p"]) {
+    const r = new Run(() => {}, { chassis: "brute", armor: 2, reroll: 2 });
+    assert.equal(r.base.max, 124);
+    assert.equal(new Run(() => {}, { tier: 0, armor: 2 }).base.max, 210);
+    assert.equal(r.p.max, 32);
+    assert.equal(r.rerolls, 2);
+    r.p.shield = 0;
+    r.damage(r[key], 999);
+    advance(r, 2);
+    assert.ok(r.over);
+    assert.equal(r.t, 0);
+    assert.equal(new Run().score, 0);
+  }
+});
+test("stationary players cannot charge a ram shield, moving kills can", () => {
+  const r = new Run();
+  r.nextSpawn = Infinity;
+  r.enemies = [];
+  r.upgrade("ram");
+  advance(r, 16);
+  assert.equal(r.p.shield, 0);
+  for (const moving of [false, true]) {
+    r.moving = moving;
+    for (let i = 0; i < 6; i++) {
+      r.spawn(1, 0);
+      r.hit(r.enemies.at(-1), 5, r.p);
+    }
+    assert.equal(r.p.shield > 0, moving);
+  }
+});
+test("full loadouts only offer owned upgrades and consumables", () => {
+  const r = new Run();
+  for (const k of ["turret", "arc", "fan", "saw"]) r.upgrade(k);
+  r.upgrade("flame");
+  assert.equal(r.skills.flame, undefined);
+  assert.ok(draw(r.skills).every((k) => r.skills[k]));
+});
+test("ranged shots reach stationary tanks even with a maxed build at the edge", () => {
+  for (const x of [1.3, 5]) {
+    const r = new Run(() => {}, {
+      tier: 0,
+      rate: 5,
+      chassis: "twin",
+      armor: 5,
+      magnet: 5,
+    });
+    r.p.x = x;
+    for (const k of ["fan", "turret", "bounce", "arc"])
+      for (let i = 0; i < 3; i++) r.upgrade(k);
+    for (let i = 0; i < 60 * 45 && !r.over; i++) {
+      r.tick(1 / 60);
+      if (r.draft) r.choose("blitz");
+    }
+    assert.ok(r.over);
+    assert.ok(r.t >= 30);
+  }
+});
+
+import { settle } from "../src/game/missions.js";
+function quietRun(tier = 1) {
+  const r = new Run(() => {}, { tier });
+  r.enemies = [];
+  r.nextSpawn = r.nextStrike = r.nextBoss = r.nextCrate = Infinity;
+  return r;
+}
+test("three-minute win pays the mission bonus, unlocks the next level, and freezes play", () => {
+  const meta = { scrap: 9, best: 88 };
+  const r = quietRun();
+  advance(r, 179);
+  assert.ok(!r.over);
+  advance(r, 2);
+  assert.ok(r.won && r.over);
+  assert.equal(r.t, 180);
+  settle(r, meta);
+  assert.deepEqual(meta, { scrap: 59, best: 88, cleared: 1 });
+});
+test("an impact at the buzzer is a loss and quitting cannot unlock a mission", () => {
+  const meta = { scrap: 0, best: 0 };
+  const r = quietRun();
+  r.t = 179.999;
+  r.relief = true;
+  r.p.health = 1;
+  r.fire(r.p, 0, 2);
+  r.tick(0.01);
+  assert.ok(r.over && !r.won);
+  settle(r, meta);
+  settle(quietRun(), meta);
+  assert.deepEqual(meta, { scrap: 1, best: 0 });
+});
+test("Endless keeps running past three minutes and records time separately", () => {
+  const r = quietRun(0);
+  advance(r, 181);
+  assert.ok(!r.over);
+  const meta = { scrap: 0, best: 95, cleared: 2 };
+  settle(r, meta);
+  assert.equal(Math.round(meta.best), 181);
+  assert.equal(meta.cleared, 2);
+});
+test("a moving near miss gives temporary rapid fire, not immunity", () => {
+  const r = quietRun();
+  r.fire({ x: r.p.x - 0.1, z: 0.53 }, 0, 2);
+  for (let i = 0; i < 15; i++) r.tick(1 / 120, { x: 0, z: -0.2 });
+  assert.ok(r.boosted);
+  r.damage(r.p, 1);
+  assert.equal(r.p.health, 15);
+  advance(r, 2);
+  assert.ok(!r.boosted);
+});
+test("low health triggers a single last stand and reachable rescue", () => {
+  const r = quietRun();
+  r.damage(r.p, 14);
+  assert.ok(r.boosted);
+  const rescue = r.items.find((i) => i.kind === "rescue");
+  assert.ok(rescue.x < 0);
+  r.p.x = rescue.x;
+  r.p.z = rescue.z;
+  advance(r, 7);
+  assert.equal(r.p.health, 9);
+  r.damage(r.p, 7);
+  assert.equal(r.items.length, 0);
+  assert.ok(!r.boosted);
+});
+test("mission strikes stay marked and a turn escapes the blast", () => {
+  const r = quietRun();
+  r.nextStrike = 19;
+  r.t = 19;
+  r.tick(0.01);
+  const x = r.strike.x;
+  for (let i = 0; i < 120; i++) r.tick(1 / 120, { x: 1, z: 0 });
+  assert.equal(r.strike.x, x);
+  advance(r, 1);
+  assert.equal(r.p.health, r.p.max);
+  assert.equal(r.strike, null);
+});
+
+import { Turn, Mount, kick, delta, traverse } from "../src/game/motion.js";
+import { tracks, prints } from "../src/game/tracks.js";
+import { tank, headquartersMount, rotor } from "../src/game/models.js";
+
+test("mounts turn two degrees across the seam and settle without overshooting", () => {
+  const rad = Math.PI / 180;
+  const turn = new Turn(179 * rad);
+  let prev = turn.angle;
+  for (let i = 0; i < 60; i++) {
+    const a = turn.follow(-179 * rad, 1 / 60);
+    assert.ok(a >= prev - 1e-12 && a <= 181 * rad + 1e-12);
+    if (i === 0) assert.ok(a > prev && a < 180 * rad);
+    prev = a;
+  }
+  assert.ok(Math.abs(delta(prev, -179 * rad)) < 1e-8);
+});
+test("damped turn is frame-rate independent at 30, 60 and 120 Hz", () => {
+  const angles = [30, 60, 120].map((hz) => {
+    const turn = new Turn();
+    for (let i = 0; i < hz / 10; i++) turn.follow(2, 1 / hz);
+    return turn.angle;
+  });
+  assert.ok(angles[0] > 1 && angles[0] < 2);
+  assert.ok(Math.max(...angles) - Math.min(...angles) < 1e-10);
+});
+test("an abrupt retarget fires one visual burst, with recoil and recovery", () => {
+  const m = new Mount();
+  const unit = { a: 0, firedAt: 0, firedAngle: 0 };
+  let flashes = 0,
+    max = 0;
+  for (let i = 1; i <= 60; i++) {
+    unit.a = traverse(unit.a, 2.9, 1 / 60, 0.8);
+    const angle = m.update(unit, i / 60, (a) => {
+      assert.equal(a, unit.firedAngle);
+      flashes++;
+    });
+    if (i === 1) assert.ok(angle > 0 && angle < 1);
+    max = Math.max(max, m.recoil);
+  }
+  assert.equal(flashes, 1);
+  assert.ok(max > 0.9 && m.recoil < 0.001);
+  assert.equal(kick(0), 0);
+});
+test("both mounts articulate separately and tread impressions stay bounded", () => {
+  const hull = tank(),
+    hq = headquartersMount();
+  assert.ok(hull.children[0].children[0].isMesh && hq.children[0].isMesh);
+  assert.ok(rotor().geometry.attributes.position.count > 0);
+  const belt = tracks(),
+    before = belt.mesh.instanceMatrix.array.slice();
+  belt.roll(1, 0.7);
+  assert.notDeepEqual(belt.mesh.instanceMatrix.array, before);
+  const scene = new Scene(),
+    marks = prints(scene);
+  for (let i = 0; i < 900; i++) marks.stamp({ x: i / 10, z: 1 }, 0);
+  assert.equal(scene.children[0].count, 240);
+  marks.reset();
+  assert.equal(scene.children[0].count, 0);
+});
+
+test("tank and HQ shoot during a half turn, at the barrel angle, without redirecting shots", () => {
+  const r = quietRun();
+  r.spawn(0, 0);
+  const target = r.enemies[0];
+  target.x = -2;
+  target.z = 0;
+  r.base.cool = 0;
+  const dt = 1 / 120;
+  r.weapons(dt, {});
+  const [shell, hq] = r.shots;
+  assert.equal(shell.a, r.p.a);
+  assert.equal(hq.a, r.base.a);
+  assert.ok(shell.a > 0 && shell.a < 0.04 && hq.a < shell.a);
+  for (let i = 1; i < 96; i++) r.weapons(dt, {});
+  assert.ok(Math.abs(r.p.a - Math.PI) < 1e-8);
+  assert.ok(Math.abs(r.base.a - (2 * Math.PI) / 3) < 1e-8);
+  assert.equal(r.volleys, 2);
+  assert.ok(Math.abs(r.shots[2].a - Math.PI / 2) < 0.05);
+  for (let i = 96; i < 144; i++) r.weapons(dt, {});
+  assert.ok(Math.abs(r.base.a - Math.PI) < 1e-8);
+  assert.ok(shell.a < 0.04 && hq.a < 0.04);
+  assert.ok(traverse(3.1, -3.1, dt, 0.8) > 3.1);
+});
+test("every projectile contact emits its own explosion at the point of impact", () => {
+  const r = quietRun();
+  const events = [];
+  r.effect = (kind, q) => events.push([kind, q.x]);
+  r.spawn(0, 1);
+  const e = r.enemies[0];
+  Object.assign(e, { x: 2, z: 0, health: 10 });
+  r.fire(r.p, 0);
+  r.projectiles(0.05);
+  assert.equal(events.filter(([k]) => k === "shellImpact").length, 1);
+  assert.ok(events[0][1] < 2);
+  e.health = 1;
+  r.fire(r.p, 0);
+  r.projectiles(0.05);
+  assert.deepEqual(
+    events.filter(([k]) => k === "boom" || k === "shellImpact").map(([k]) => k),
+    ["shellImpact", "shellImpact", "boom"],
+  );
+  r.fire(r.p, 0, 2);
+  r.fire({ x: X - 0.01, z: 1, a: 0 }, 0);
+  r.projectiles(0.01);
+  assert.equal(events.filter(([k]) => k === "shellImpact").length, 3);
+  assert.equal(events.at(-1)[0], "edge");
 });

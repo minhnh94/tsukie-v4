@@ -1,11 +1,13 @@
 import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Bake the flat-shaded parts of each model into one draw call.
 const material = new T.MeshStandardMaterial({
   vertexColors: true,
   flatShading: true,
-  roughness: 0.83,
+  roughness: 0.54,
+  metalness: 0.16,
 });
 function model() {
   const parts = [];
@@ -19,12 +21,24 @@ function model() {
     parts.push(g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z));
   }
   return {
+    armor: (c, x, y, z, w, h, d, ...r) =>
+      add(
+        new RoundedBoxGeometry(w, h, d, 1, Math.min(0.038, h * 0.23)),
+        c,
+        x,
+        y,
+        z,
+        ...r,
+      ),
     box: (c, x, y, z, w, h, d, ...r) =>
       add(new T.BoxGeometry(w, h, d), c, x, y, z, ...r),
     drum: (c, x, y, z, r, h, top = r, ...rot) =>
       add(new T.CylinderGeometry(top, r, h, 10), c, x, y, z, ...rot),
     rock: (c, x, y, z, s) =>
       add(new T.DodecahedronGeometry(s), c, x, y, z, 0, x * z),
+    reset() {
+      parts.length = 0;
+    },
     finish() {
       const mesh = new T.Mesh(mergeGeometries(parts), material);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -38,7 +52,7 @@ const dark = 0x222536,
   paint = 0x12aeaa,
   white = 0xfff3d5;
 export function tank(type = -1, level = 0) {
-  const { box, drum, finish } = model();
+  const { armor, box, drum, reset, finish } = model();
   const color = [0xd73828, 0xff7523, 0x8539be, 0x991639][type] ?? paint;
   const trim = type < 0 ? gold : 0xffe2a2;
   box(dark, 0, 0.14, 0, 0.68, 0.17, 0.43);
@@ -49,35 +63,46 @@ export function tank(type = -1, level = 0) {
       drum(steel, x, 0.111, s * 0.325, 0.051, 0.022, 0.051, Math.PI / 2);
       drum(dark, x, 0.111, s * 0.341, 0.027, 0.018, 0.027, Math.PI / 2);
     }
-    for (let i = -6; i <= 6; i++) {
-      box(steel, i * 0.056, 0.025, s * 0.257, 0.042, 0.047, 0.145);
-      if (Math.abs(i) === 6)
-        for (let j = 1; j <= 3; j++)
-          box(
-            steel,
-            i * 0.062,
-            0.028 + j * 0.053,
-            s * 0.257,
-            0.028,
-            0.037,
-            0.145,
-          );
-    }
-    box(color, 0, 0.236, s * 0.255, 0.78, 0.075, 0.174);
+    if (type >= 0)
+      for (let i = -6; i <= 6; i++) {
+        box(steel, i * 0.056, 0.025, s * 0.257, 0.042, 0.047, 0.145);
+        if (Math.abs(i) === 6)
+          for (let j = 1; j <= 3; j++)
+            box(
+              steel,
+              i * 0.062,
+              0.028 + j * 0.053,
+              s * 0.257,
+              0.028,
+              0.037,
+              0.145,
+            );
+      }
+    armor(color, 0, 0.236, s * 0.255, 0.78, 0.075, 0.174);
     for (let j = -1; j <= 1; j++)
-      box(color, j * 0.222, 0.19, s * 0.337, 0.202, 0.107, 0.032);
+      armor(color, j * 0.222, 0.19, s * 0.337, 0.202, 0.107, 0.032);
     box(trim, 0.222, 0.19, s * 0.355, 0.053, 0.104, 0.008);
     box(dark, 0.365, 0.258, s * 0.235, 0.078, 0.087, 0.12);
     box(0xffefaf, 0.408, 0.258, s * 0.235, 0.018, 0.05, 0.084);
     for (let i = 0; i < 4; i++)
       box(steel, -0.31 + i * 0.034, 0.283, s * 0.228, 0.02, 0.02, 0.123);
   }
-  box(color, 0, 0.26, 0, 0.68, 0.129, 0.39);
-  box(color, 0.335, 0.237, 0, 0.1, 0.134, 0.35, 0, 0, -0.42);
+  armor(color, 0, 0.26, 0, 0.68, 0.129, 0.39);
+  armor(color, 0.335, 0.237, 0, 0.1, 0.134, 0.35, 0, 0, -0.42);
   box(trim, 0.374, 0.254, 0, 0.043, 0.15, 0.069, 0, 0, -0.42);
+  for (const s of [-1, 1]) {
+    drum(steel, 0.166, 0.335, s * 0.135, 0.029, 0.026);
+    armor(steel, -0.323, 0.304, s * 0.115, 0.13, 0.06, 0.125);
+    for (let i = 0; i < 3; i++)
+      box(dark, -0.359 + i * 0.036, 0.337, s * 0.115, 0.018, 0.009, 0.09);
+    box(0xff4814, -0.394, 0.24, s * 0.251, 0.017, 0.039, 0.082);
+    box(0x88e7de, 0.105, 0.28, s * 0.26, 0.024, 0.01, 0.148);
+  }
+  const hull = finish();
+  reset();
   drum(steel, 0, 0.34, 0, 0.207, 0.046);
   drum(color, -0.02, 0.427, 0, 0.257, 0.154, 0.204);
-  box(color, -0.168, 0.411, 0, 0.189, 0.143, 0.325);
+  armor(color, -0.168, 0.411, 0, 0.189, 0.143, 0.325);
   box(trim, -0.11, 0.509, 0, 0.064, 0.01, 0.34);
   drum(dark, -0.065, 0.524, 0.048, 0.095, 0.032);
   drum(color, -0.065, 0.55, 0.048, 0.079, 0.021);
@@ -92,6 +117,9 @@ export function tank(type = -1, level = 0) {
       box(white, 0, 0.432, s * 0.224, 0.026, 0.095, 0.022);
     }
   }
+  const turret = finish();
+  hull.add(turret);
+  reset();
   if (type === 1 || type === 3) {
     drum(dark, 0, 0.526, 0, 0.212, 0.085);
     drum(type === 1 ? gold : 0xff4c21, 0, 0.59, 0, 0.159, 0.064);
@@ -107,14 +135,77 @@ export function tank(type = -1, level = 0) {
       tube(color, 0.32, 0.067, 0.157);
       tube(trim, 0.414, 0.057, 0.038);
       tube(steel, 0.652, 0.075, 0.144);
+      tube(trim, 0.59, 0.078, 0.024);
       tube(dark, 0.726, 0.05, 0.007);
+      for (let i = 0; i < 3; i++) tube(steel, 0.47 + i * 0.032, 0.053, 0.014);
+      for (let i = 0; i < 2; i++)
+        for (const s of [-1, 1])
+          box(
+            dark,
+            0.645 + i * 0.042,
+            0.422,
+            z + s * 0.072,
+            0.022,
+            0.045,
+            0.008,
+          );
     }
     if (level >= 2)
       for (const s of [-1, 1]) box(trim, 0, 0.32, 0.25 * s, 0.53, 0.075, 0.105);
     if (level === 3) box(gold, 0, 0.56, 0, 0.23, 0.053, 0.24);
   }
+  turret.add(finish());
+  return hull;
+}
+export function headquartersMount() {
+  const { armor, box, drum, finish, reset } = model();
+  drum(dark, 0, 0.598, 0, 0.32, 0.084, 0.29);
+  drum(gold, 0, 0.647, 0, 0.28, 0.033);
+  drum(steel, 0, 0.704, 0, 0.285, 0.1, 0.235);
+  for (const s of [-1, 1]) {
+    armor(paint, -0.025, 0.769, s * 0.161, 0.47, 0.17, 0.145);
+    box(white, 0.114, 0.858, s * 0.161, 0.056, 0.012, 0.113);
+    for (let i = 0; i < 3; i++)
+      box(dark, -0.165 + i * 0.048, 0.858, s * 0.161, 0.026, 0.012, 0.094);
+    drum(dark, 0, 0.755, s * 0.232, 0.09, 0.03, 0.09, Math.PI / 2);
+    drum(gold, 0, 0.755, s * 0.249, 0.057, 0.021, 0.057, Math.PI / 2);
+  }
+  armor(dark, -0.094, 0.8, 0, 0.29, 0.166, 0.2);
+  for (const a of [0, Math.PI / 2])
+    box(white, -0.094, 0.885, 0, 0.15, 0.016, 0.05, 0, a);
+  const mount = finish();
+  reset();
+  for (const [c, x, r, len] of [
+    [steel, 0.23, 0.102, 0.29],
+    [dark, 0.49, 0.069, 0.36],
+    [gold, 0.365, 0.088, 0.047],
+    [paint, 0.68, 0.104, 0.18],
+    [steel, 0.78, 0.11, 0.065],
+    [dark, 0.817, 0.072, 0.016],
+  ]) {
+    drum(c, x, 0.757, 0, r, len, r, 0, 0, Math.PI / 2);
+  }
+  for (let i = 0; i < 3; i++)
+    box(dark, 0.61 + i * 0.046, 0.858, 0, 0.023, 0.009, 0.087);
+  mount.add(finish());
+  return mount;
+}
+
+export function supply(kind) {
+  const { armor, box, finish } = model();
+  const color =
+    kind === "gold" ? gold : kind === "rescue" ? 0x26df86 : 0xb46bff;
+  armor(dark, 0, 0, 0, 0.56, 0.39, 0.43);
+  armor(color, 0, 0.125, 0, 0.59, 0.17, 0.46);
+  for (const s of [-1, 1]) {
+    armor(steel, s * 0.205, 0, 0, 0.067, 0.44, 0.48);
+    box(color, 0, 0, 0.228 * s, 0.32, 0.089, 0.03);
+  }
+  for (const a of [0, Math.PI / 2])
+    box(white, 0, 0.221, 0, 0.209, 0.025, 0.066, 0, a);
   return finish();
 }
+
 export function base() {
   const { box, drum, finish } = model();
   drum(steel, 0, 0.08, 0, 0.69, 0.15, 0.61);
@@ -264,4 +355,39 @@ export function ground() {
   plane.rotation.x = -Math.PI / 2;
   plane.receiveShadow = true;
   return plane;
+}
+
+// A single toothed rotor with a raised hub and alternating edge bevels.
+export function rotor() {
+  const { box, drum, finish } = model();
+  drum(steel, 0, 0, 0, 0.286, 0.06, 0.26);
+  drum(white, 0, 0.041, 0, 0.242, 0.026, 0.22);
+  drum(paint, 0, 0.07, 0, 0.17, 0.04, 0.139);
+  drum(gold, 0, 0.103, 0, 0.07, 0.04, 0.056);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5;
+    box(
+      i % 2 ? 0xc4efff : white,
+      0.28 * Math.cos(a),
+      0.011,
+      -0.28 * Math.sin(a),
+      0.166,
+      0.046,
+      0.101,
+      0,
+      a + 0.54,
+    );
+    box(
+      dark,
+      0.19 * Math.cos(a),
+      0.063,
+      -0.19 * Math.sin(a),
+      0.042,
+      0.022,
+      0.029,
+      0,
+      a,
+    );
+  }
+  return finish();
 }
