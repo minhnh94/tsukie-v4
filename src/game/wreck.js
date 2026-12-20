@@ -7,14 +7,14 @@ export function wreckage(scene) {
   scene.add(group);
   const crater = new T.Mesh(
     new T.CylinderGeometry(1.08, 1.22, 0.045, 15),
-    new T.MeshStandardMaterial({ color: 0x422c2b }),
+    new T.MeshLambertMaterial({ color: 0x422c2b }),
   );
   crater.receiveShadow = true;
   group.add(crater);
   const block = new T.BoxGeometry(0.2, 0.48, 0.2);
   const stone = new T.DodecahedronGeometry(0.19);
   const finishes = [0x12978f, 0xb6a58c, 0x403b43, 0x27232c, 0x675052].map(
-    (color) => new T.MeshStandardMaterial({ color, flatShading: true }),
+    (color) => new T.MeshLambertMaterial({ color, flatShading: true }),
   );
   const fragments = Array.from({ length: 34 }, (_, i) => {
     const pillar = i < 8;

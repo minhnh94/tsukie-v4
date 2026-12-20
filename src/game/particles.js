@@ -1,13 +1,15 @@
 import * as T from "three";
 
-// Soft-edged, irregular billboards. Each texture and material is shared.
-export function cloud(color, opacity, hot = false) {
+const cloudMaps = {};
+export function cloudTexture(hot) {
+  if (cloudMaps[hot]) return cloudMaps[hot];
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
+  canvas.width = canvas.height = 64;
   const g = canvas.getContext("2d");
+  g.scale(0.5, 0.5);
   let seed = 15;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 58; i++) {
+  for (let i = 0; i < 40; i++) {
     const a = rand() * Math.PI * 2,
       r = 34 * Math.sqrt(rand());
     const x = 64 + r * Math.cos(a),
@@ -21,9 +23,14 @@ export function cloud(color, opacity, hot = false) {
   }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
+  cloudMaps[hot] = map;
+  return map;
+}
+// Soft-edged, irregular billboards. Each texture and material is shared.
+export function cloud(color, opacity, hot = false) {
   return new T.Sprite(
     new T.SpriteMaterial({
-      map,
+      map: cloudTexture(hot),
       color,
       opacity,
       transparent: true,
@@ -34,9 +41,10 @@ export function cloud(color, opacity, hot = false) {
 
 export function shell(color, hostile) {
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 64;
+  c.width = 128;
+  c.height = 32;
   const ctx = c.getContext("2d");
+  ctx.scale(0.5, 0.5);
   const tint = "#" + color.toString(16).padStart(6, "0");
   const halo = ctx.createRadialGradient(190, 32, 0, 190, 32, 32);
   halo.addColorStop(0, tint);
@@ -71,21 +79,28 @@ export function shell(color, hostile) {
   );
 }
 
-// Feathered contact shadows keep units grounded under the near-vertical camera.
-export function contact(size) {
+export function contactTexture() {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const ctx = c.getContext("2d");
   const gradient = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
-  gradient.addColorStop(0, "#281423bd");
-  gradient.addColorStop(0.52, "#32142895");
+  gradient.addColorStop(0, "#24101ec8");
+  gradient.addColorStop(0.54, "#3012248a");
   gradient.addColorStop(1, "#41182700");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+// Feathered contact shadows keep units grounded under the near-vertical camera.
+export function contact(size) {
   return new T.Mesh(
     new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    new T.MeshBasicMaterial({
+      map: contactTexture(),
+      transparent: true,
+      depthWrite: false,
+    }),
   );
 }

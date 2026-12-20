@@ -3,14 +3,16 @@ export function overlay(canvas, camera) {
   const g = canvas.getContext("2d");
   let events = [],
     w,
-    h;
+    h,
+    dirty = true;
   new ResizeObserver(() => {
     w = canvas.clientWidth;
     h = canvas.clientHeight;
-    const scale = Math.min(devicePixelRatio, 2);
+    const scale = Math.min(devicePixelRatio, 1.5);
     canvas.width = w * scale;
     canvas.height = h * scale;
-    g.scale(scale, scale);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    dirty = true;
   }).observe(canvas);
   function point(obj) {
     const p = camera.project(obj);
@@ -83,6 +85,7 @@ export function overlay(canvas, camera) {
   return {
     clear() {
       events = [];
+      dirty = true;
     },
     add(kind, p, data) {
       events.push({
@@ -93,8 +96,21 @@ export function overlay(canvas, camera) {
       });
     },
     draw(run, dt) {
+      const hasContent =
+        !!run &&
+        (!!run.strike ||
+          events.length > 0 ||
+          run.enemies.some((e) => e.boss) ||
+          run.items.some((i) => i.kind !== "xp"));
+      if (!hasContent) {
+        if (dirty) {
+          g.clearRect(0, 0, w, h);
+          dirty = false;
+        }
+        return;
+      }
       g.clearRect(0, 0, w, h);
-      if (!run) return;
+      dirty = true;
       if (run.strike) {
         const [x, y] = point(run.strike);
         const radius = (run.strike.radius * Math.min(w, h)) / 7.18;

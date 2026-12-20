@@ -40,8 +40,8 @@ body.arcade-playing{overflow:hidden;overscroll-behavior:none;background:#101824}
 #defense,#defense *{box-sizing:border-box}
 #defense[hidden],#defense [hidden]{display:none!important}
 #defense{--mint:#51ffe1;--gold:#ffd351;position:fixed;inset:0;z-index:60;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:grid;place-items:center;isolation:isolate;overflow:hidden;color:white;font:800 14px system-ui;letter-spacing:normal;line-height:normal;touch-action:none;user-select:none;-webkit-user-select:none;background:radial-gradient(#314652,#101824)}
-#defense #arena{position:relative;width:min(100vw,calc((100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2));aspect-ratio:1/2;background:#ee9254;box-shadow:0 0 60px #0006}
-@media(orientation:landscape){#defense #arena{aspect-ratio:2;width:min(100vw,calc(200dvh - 244px))}}
+#defense #arena{position:relative;width:min(100vw,calc((100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2));aspect-ratio:1/2;background:#ee9254}
+@media(orientation:landscape){#defense #arena{aspect-ratio:2;width:min(100vw,calc(200dvh - 244px));box-shadow:0 0 60px #0006}}
 #defense canvas{width:100%;height:100%;position:absolute;inset:0}
 #defense #fx{pointer-events:none}
 #defense header,#defense footer{width:min(100%,940px);position:absolute;display:flex;align-items:center;gap:8px;padding:0 14px}
@@ -54,7 +54,7 @@ body.arcade-playing{overflow:hidden;overscroll-behavior:none;background:#101824}
 #defense #meters{width:min(45%,340px);font-size:11px}
 #defense label{display:grid;grid-template-columns:36px auto;align-items:center;line-height:19px}
 #defense i{height:8px;background:#ffffff25;display:block;overflow:hidden;transform:skew(-10deg)}
-#defense b{display:block;height:100%;background:var(--mint);transform-origin:left}
+#defense b{display:block;height:100%;background:var(--mint);transform-origin:left;will-change:transform}
 #defense #hpBar,#defense .combo b{background:var(--gold)}
 #defense .combo{height:4px;background:transparent}
 #defense strong{font:400 20px Anton;letter-spacing:1px}

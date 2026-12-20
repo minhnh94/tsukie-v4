@@ -19,9 +19,30 @@ export function mountGame(root, { onExit } = {}) {
     backBtn.onclick = exit;
   }
 
+  const dom = {
+    baseBar: el("baseBar"),
+    hpBar: el("hpBar"),
+    xp: el("xp"),
+    combo: el("combo"),
+    kills: el("kills"),
+    level: el("level"),
+    time: el("time"),
+    meters: el("meters"),
+    charge: el("charge"),
+    notice: el("notice"),
+    fx: el("fx"),
+  };
+  const barCache = { baseBar: -1, hpBar: -1, xp: -1, combo: -1 };
+  const textCache = Object.create(null);
+
   function write(id, value) {
-    const node = el(id);
-    if (node && node.textContent !== String(value)) node.textContent = value;
+    const str = String(value);
+    if (textCache[id] === str) return;
+    const node = dom[id] || el(id);
+    if (node) {
+      if (node.textContent !== str) node.textContent = str;
+      textCache[id] = str;
+    }
   }
 
   let graphics;
@@ -374,8 +395,12 @@ export function mountGame(root, { onExit } = {}) {
   }
 
   function hud() {
-    const bar = (id, n) =>
-      (el(id).style.transform = "scaleX(" + Math.max(0, n) + ")");
+    const bar = (id, n) => {
+      const v = Math.max(0, n);
+      if (Math.abs(v - barCache[id]) < 0.001) return;
+      barCache[id] = v;
+      dom[id].style.transform = "scaleX(" + v + ")";
+    };
     bar("baseBar", run.base.health / run.base.max);
     bar("hpBar", run.p.health / run.p.max);
     bar("xp", run.progress);
@@ -383,8 +408,8 @@ export function mountGame(root, { onExit } = {}) {
     write("kills", run.score + " KO ×" + run.multiplier);
     write("level", "LV " + run.level);
     write("time", clock(tier ? Math.ceil(run.remaining) : run.t));
-    el("time").classList.toggle("urgent", !!tier && run.remaining <= 30);
-    el("meters").classList.toggle(
+    dom.time.classList.toggle("urgent", !!tier && run.remaining <= 30);
+    dom.meters.classList.toggle(
       "critical",
       run.p.health / run.p.max < 0.2 || run.base.health / run.base.max < 0.2,
     );
@@ -431,7 +456,7 @@ export function mountGame(root, { onExit } = {}) {
   function frame(ms) {
     rafId = 0;
     if (!active) return;
-    const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0;
+    const dt = last ? Math.min(0.05, (ms - last) / 1000) : 0;
     last = ms;
     let animate =
       mode === "title" ||

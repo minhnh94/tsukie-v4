@@ -10,11 +10,7 @@ export function tracks() {
     length = 2 * (span + arc);
   const mesh = new T.InstancedMesh(
     new T.BoxGeometry(0.044, 0.033, 0.153),
-    new T.MeshStandardMaterial({
-      color: 0x39414c,
-      roughness: 0.65,
-      metalness: 0.42,
-    }),
+    new T.MeshLambertMaterial({ color: 0x39414c }),
     count * 2,
   );
   const pose = new T.Object3D();
@@ -71,6 +67,7 @@ export function prints(scene) {
     max,
   );
   mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
   scene.add(mesh);
   const pose = new T.Object3D();
   let index = 0,
@@ -98,5 +95,5 @@ export function prints(scene) {
     mesh.instanceMatrix.needsUpdate = true;
     return true;
   }
-  return { reset, stamp };
+  return { mesh, reset, stamp };
 }
