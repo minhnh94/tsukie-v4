@@ -1,18 +1,241 @@
 ---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Screen from '@/components/Screen.astro';
+import SideNavigation from '@/components/SideNavigation.astro';
+import MainContent from '@/components/MainContent.astro';
+import Highlight from '@/components/Highlight.astro';
+import GameCard from '@/components/GameCard.astro';
 import Game from '@/game/Game.astro';
-import PostHog from '@/components/posthog.astro';
+import { games, liveGameIds } from '@/game/catalog';
+
+const liveIds = [...liveGameIds];
 ---
-<html lang="en">
- <head>
- <meta charset="utf-8"/>
- <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
- <meta name="theme-color" content="#101824"/>
- <title>Endless Defense</title>
- <meta name="description" content="Drive a teal tank, build wild weapon combos and defend HQ against endless waves. Play free on mobile or desktop."/>
- <link rel="canonical" href="https://tsukie.com/projects/endless-defense"/>
- <meta property="og:title" content="Endless Defense"/>
- <meta property="og:image" content="https://tsukie.com/images/endless-defense-challenge.jpg"/>
- <PostHog/>
- </head>
- <body style="margin:0"><Game/></body>
-</html>
+
+<BaseLayout
+  title="Games — tsukie"
+  description="Play quick browser games on tsukie. Start with Endless Defense, a 3D arcade tank game, with more games on the way."
+  ogUrl="https://tsukie.com/projects/endless-defense"
+  ogImage="https://tsukie.com/images/endless-defense-challenge.jpg"
+  ogType="website"
+>
+  <Screen>
+    <SideNavigation />
+    <MainContent>
+      <div class="grow space-y-10 pt-4 pb-16 md:pb-20">
+        <section class="night-card bg-card arcade-hero">
+          <div class="arcade-glow" aria-hidden="true"></div>
+          <div class="relative z-10 px-5 py-10 md:px-8 md:py-12 max-w-2xl">
+            <p class="text-xs font-semibold uppercase tracking-widest text-strong-accent mb-3">
+              tsukie Arcade
+            </p>
+            <h1 class="h1 font-aspekta mb-4">
+              <Highlight>Games</Highlight>
+            </h1>
+            <p class="text-lg text-muted-foreground">
+              Pick a game and play right in your browser. No installs, no sign-up.
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="game-board-heading">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+            <h2 id="game-board-heading" class="font-aspekta text-xl font-[650]">
+              Game board
+            </h2>
+          </div>
+
+          <div class:list={['grid sm:grid-cols-2 gap-4', { 'lg:grid-cols-3': games.length >= 3 }]}>
+            {games.map((game) => (
+              <GameCard game={game} />
+            ))}
+          </div>
+        </section>
+      </div>
+    </MainContent>
+  </Screen>
+
+  <Game />
+
+  <script is:inline define:vars={{ liveIds }}>
+    const requested = new URLSearchParams(location.search).get('game');
+    if (requested && liveIds.includes(requested)) {
+      const stage = document.getElementById('defense');
+      if (stage) {
+        stage.hidden = false;
+        document.body.classList.add('arcade-playing');
+      }
+    }
+  </script>
+
+  <script>
+    import { games, liveGameIds } from '@/game/catalog';
+    import { missions } from '@/game/missions.js';
+
+    type GameController = {
+      show: () => void;
+      hide: () => void;
+    };
+
+    const BOARD_TITLE = 'Games — tsukie';
+    const totalMissions = missions.length - 1;
+    const stage = document.getElementById('defense');
+    const gameNames = new Map(games.map((g) => [g.id, g.name]));
+    const controllers = new Map<string, GameController>();
+    let activeGameId: string | null = null;
+    let lastLauncher: HTMLElement | null = null;
+    let launchToken = 0;
+
+    function formatClock(seconds: number) {
+      return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+    }
+
+    function refreshProgress() {
+      const badge = document.querySelector<HTMLElement>(
+        '[data-game-progress="endless-defense"]',
+      );
+      if (!badge) return;
+      try {
+        const workshop = JSON.parse(
+          localStorage.getItem('defense.workshop') || '{}',
+        );
+        const cleared = Number(workshop.cleared) || 0;
+        const best = Math.max(
+          Number(workshop.best) || 0,
+          Number(localStorage.getItem('defense.best')) || 0,
+        );
+        if (cleared > 0) {
+          badge.textContent = `★ ${cleared}/${totalMissions} cleared`;
+          badge.hidden = false;
+        } else if (best > 0) {
+          badge.textContent = `Best ${formatClock(best)}`;
+          badge.hidden = false;
+        } else {
+          badge.hidden = true;
+        }
+      } catch {
+        badge.hidden = true;
+      }
+    }
+
+    function updateUrl(gameId: string | null, replace = false) {
+      const url = new URL(location.href);
+      if (gameId) url.searchParams.set('game', gameId);
+      else url.searchParams.delete('game');
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      if (replace) history.replaceState({ game: gameId }, '', next);
+      else history.pushState({ game: gameId }, '', next);
+    }
+
+    function hideBoardGame(restoreFocus = true) {
+      launchToken++;
+      if (activeGameId) {
+        controllers.get(activeGameId)?.hide();
+        activeGameId = null;
+      }
+      if (stage) stage.hidden = true;
+      document.body.classList.remove('arcade-playing');
+      document.title = BOARD_TITLE;
+      refreshProgress();
+      if (restoreFocus && lastLauncher) {
+        lastLauncher.focus();
+        lastLauncher = null;
+      }
+    }
+
+    function exitToBoard() {
+      if (new URLSearchParams(location.search).has('game')) {
+        updateUrl(null);
+      }
+      hideBoardGame(true);
+    }
+
+    async function loadController(gameId: string): Promise<GameController | null> {
+      const existing = controllers.get(gameId);
+      if (existing) return existing;
+      if (gameId === 'endless-defense' && stage) {
+        const { mountGame } = await import('@/game/game.js');
+        const controller = mountGame(stage, { onExit: exitToBoard });
+        controllers.set(gameId, controller);
+        return controller;
+      }
+      return null;
+    }
+
+    async function openGame(gameId: string, push = true) {
+      if (!liveGameIds.has(gameId) || !stage) return;
+      const token = ++launchToken;
+      if (activeGameId && activeGameId !== gameId) {
+        controllers.get(activeGameId)?.hide();
+      }
+      activeGameId = gameId;
+      stage.hidden = false;
+      document.body.classList.add('arcade-playing');
+      document.title = `${gameNames.get(gameId) ?? 'Game'} — tsukie`;
+      if (push) updateUrl(gameId);
+
+      try {
+        const controller = await loadController(gameId);
+        if (token !== launchToken || activeGameId !== gameId) return;
+        if (!controller) {
+          hideBoardGame(true);
+          return;
+        }
+        controller.show();
+      } catch (err) {
+        console.error('Failed to launch game:', err);
+        if (token === launchToken) exitToBoard();
+      }
+    }
+
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-game-launch]')) {
+      link.addEventListener('click', (e) => {
+        if (
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey ||
+          e.button !== 0
+        ) {
+          return;
+        }
+        const gameId = link.dataset.gameLaunch;
+        if (!gameId || !liveGameIds.has(gameId)) return;
+        e.preventDefault();
+        lastLauncher = link;
+        (window as unknown as { posthog?: { capture: (event: string, props: Record<string, string>) => void } })
+          .posthog?.capture('game_launched', { game_id: gameId });
+        openGame(gameId, true);
+      });
+    }
+
+    window.addEventListener('popstate', () => {
+      const requested = new URLSearchParams(location.search).get('game');
+      if (requested && liveGameIds.has(requested)) {
+        openGame(requested, false);
+      } else {
+        hideBoardGame(true);
+      }
+    });
+
+    refreshProgress();
+
+    const initialGame = new URLSearchParams(location.search).get('game');
+    if (initialGame && liveGameIds.has(initialGame)) {
+      openGame(initialGame, false);
+    }
+  </script>
+</BaseLayout>
+
+<style>
+  .arcade-hero {
+    isolation: isolate;
+  }
+  .arcade-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(36rem 18rem at 88% 12%, rgba(255, 207, 72, 0.14), transparent 65%),
+      radial-gradient(28rem 16rem at 12% 100%, rgba(81, 255, 225, 0.08), transparent 70%);
+  }
+</style>
