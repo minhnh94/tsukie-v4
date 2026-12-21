@@ -4,8 +4,10 @@ import { enableAudio, muteAudio, play, chime, thump } from "./sound";
 import { Run } from "./simulation";
 import { view } from "./view";
 import { overlay } from "./overlay";
-import { cards, instant, pairs, shop, slots } from "./upgrades";
-import { collapse } from "./collapse";
+import { cards, instant, pairs, shop } from "./upgrades";
+import { collapse, tankCollapse } from "./collapse";
+import { modeVisual, rerollVisual, rankPips } from "./visuals";
+import { previewManager } from "./previews";
 
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
@@ -20,19 +22,10 @@ export function mountGame(root, { onExit } = {}) {
   }
 
   const dom = {
-    baseBar: el("baseBar"),
-    hpBar: el("hpBar"),
-    xp: el("xp"),
-    combo: el("combo"),
-    kills: el("kills"),
-    level: el("level"),
     time: el("time"),
-    meters: el("meters"),
-    charge: el("charge"),
     notice: el("notice"),
     fx: el("fx"),
   };
-  const barCache = { baseBar: -1, hpBar: -1, xp: -1, combo: -1 };
   const textCache = Object.create(null);
 
   function write(id, value) {
@@ -60,6 +53,7 @@ export function mountGame(root, { onExit } = {}) {
 
   const fx = overlay(el("fx"), graphics.arenaView);
   const pad = controls(root, el("arena"), graphics.arenaView);
+  const previews = previewManager();
   let run = null,
     mode = "title",
     last = 0,
@@ -88,19 +82,15 @@ export function mountGame(root, { onExit } = {}) {
       localStorage.setItem("defense.workshop", JSON.stringify(meta));
       localStorage.setItem("defense.best", meta.best);
     } catch {}
-    write("wallet", meta.scrap + " SCRAP");
-
+    write("wallet", "⚙ " + meta.scrap);
     write("play", tier ? "MISSION " + tier + " · 3:00" : "ENDLESS");
-    write(
-      "record",
-      "★ " + (meta.cleared || 0) + " / " + (missions.length - 1) + " CLEARED",
-    );
     write("sound", meta.mute ? "OFF" : "SFX");
   }
 
   function change(next) {
     mode = root.dataset.mode = next;
     pad.reset();
+    previews.clear();
     el("panel").hidden = ["playing", "title", "ending", "victory"].includes(
       next,
     );
@@ -109,72 +99,103 @@ export function mountGame(root, { onExit } = {}) {
     el("notice").hidden = next !== "playing";
   }
 
-  function panel(next, tag, title) {
+  function panel(next, tag = "", title = "") {
     change(next);
     write("tag", tag);
     write("heading", title);
   }
 
-  function button(name, fn, desc, icon, primary = false) {
+  function button(name, fn, primary = false, extraClass = "") {
     const b = document.createElement("button");
+    b.type = "button";
     b.textContent = name;
-    if (desc) {
-      const symbol = document.createElement("em"),
-        detail = document.createElement("span");
-      symbol.textContent = icon;
-      detail.textContent = desc;
-      b.prepend(symbol);
-      b.append(detail);
+    b.disabled = !fn;
+    b.onclick = fn;
+    if (primary) b.classList.add("primary");
+    if (extraClass) b.classList.add(extraClass);
+    el("options").append(b);
+    return b;
+  }
+
+  function visualButton(svgHtml, fn, { label = "", foot = "", cls = "" } = {}) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "visual-card" + (cls ? " " + cls : "");
+    if (label) b.setAttribute("aria-label", label);
+    b.innerHTML = svgHtml + (foot ? `<span class="card-foot">${foot}</span>` : "");
+    b.disabled = !fn;
+    b.onclick = fn;
+    el("options").append(b);
+    return b;
+  }
+
+  function previewButton(spec, fn, { label = "", foot = "", cls = "" } = {}) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "visual-card" + (cls ? " " + cls : "");
+    if (label) b.setAttribute("aria-label", label);
+    b.append(previews.createCanvas(spec));
+    if (foot) {
+      const f = document.createElement("span");
+      f.className = "card-foot";
+      f.innerHTML = foot;
+      b.append(f);
     }
     b.disabled = !fn;
     b.onclick = fn;
-    if (primary) b.className = "primary";
     el("options").append(b);
+    return b;
   }
 
   function selectMode() {
     const back = mode;
-    panel("select", "Defend HQ · Stay alive", "Choose a run");
-    button("Endless", () => start(0), "Best " + clock(meta.best), "∞");
+    panel("select", "", "");
+    visualButton(modeVisual(0, true), () => start(0), {
+      label: "Endless",
+    });
     for (let i = 1; i < missions.length; i++) {
-      const [name, modifier] = missions[i];
+      const [name] = missions[i];
       const unlocked = i <= (meta.cleared || 0) + 1;
-      button(
-        name,
-        unlocked ? () => start(i) : null,
-        modifier,
-        unlocked ? String(i) : "–",
-      );
+      visualButton(modeVisual(i, unlocked), unlocked ? () => start(i) : null, {
+        label: name,
+      });
     }
-    button("Back", () => (back === "title" ? change("title") : results()));
+    button(
+      "←",
+      () => (back === "title" ? change("title") : results()),
+      false,
+      "span-all",
+    );
   }
 
   function workshop() {
     const back = mode;
     function render() {
-      panel("shop", meta.scrap + " SCRAP", "Workshop");
-      button(
-        tier ? "MISSION " + tier : "ENDLESS",
-        () => start(tier),
-        null,
-        null,
-        true,
-      );
-      button("Back", () => (back === "title" ? change("title") : results()));
-      for (const [k, [name, desc, base, max]] of Object.entries({
+      panel("shop", "⚙ " + meta.scrap, "");
+      const actions = document.createElement("div");
+      actions.className = "shop-actions";
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "primary";
+      playBtn.textContent = tier ? "MISSION " + tier : "ENDLESS";
+      playBtn.onclick = () => start(tier);
+      const backB = document.createElement("button");
+      backB.type = "button";
+      backB.textContent = "←";
+      backB.setAttribute("aria-label", "Back");
+      backB.onclick = () => (back === "title" ? change("title") : results());
+      actions.append(playBtn, backB);
+      el("options").append(actions);
+
+      for (const [k, [name, , base, max]] of Object.entries({
         ...shop,
-        standard: ["Scout", "Balanced starter", 0, 1],
+        standard: ["Scout", "", 0, 1],
       })) {
         const rank = k === "standard" ? 1 : meta[k] || 0,
           cost = base * (rank + 1);
         const equip = max === 1 && rank;
-        const label = equip
-          ? meta.chassis === k
-            ? "EQUIPPED"
-            : "EQUIP"
-          : rank === max
-            ? "MAX"
-            : cost + " SCRAP";
+        const equipped = equip && meta.chassis === k;
+        const maxed = !equip && rank === max;
         const buy = () => {
           if (!equip) {
             meta.scrap -= cost;
@@ -184,11 +205,23 @@ export function mountGame(root, { onExit } = {}) {
           save();
           render();
         };
-        button(
-          name + " · " + label,
+        const badge = equipped
+          ? `<span class="cost-badge ok">✓</span>`
+          : equip
+            ? `<span class="cost-badge ok">◆</span>`
+            : maxed
+              ? `<span class="cost-badge ok">✓</span>`
+              : `<span class="cost-badge">⚙ ${cost}</span>`;
+        const foot =
+          (max > 1 ? rankPips(rank, max, !maxed) : "") + badge;
+        previewButton(
+          { key: k, rank, chassis: meta.chassis },
           equip || (rank < max && meta.scrap >= cost) ? buy : null,
-          desc,
-          max === 1 ? "◆" : rank + "/" + max,
+          {
+            label: name,
+            foot,
+            cls: equipped ? "equipped" : "",
+          },
         );
       }
     }
@@ -223,9 +256,42 @@ export function mountGame(root, { onExit } = {}) {
       if (sound) chime([330, 494, 659]);
       return;
     }
+    if (kind === "hazard") {
+      notify(p, 2.2);
+      if (sound) chime([294, 247, 220]);
+      return;
+    }
+    if (kind === "strike") {
+      fx.add("strike", p);
+      graphics.burst("strike", p);
+      if (sound) {
+        thump(true);
+        play("boom", 0.44, 0.84 + Math.random() * 0.1);
+      }
+      return;
+    }
+    if (kind === "tankBoom") {
+      graphics.burst("tankBoom", p);
+      if (sound) {
+        thump(true);
+        play("collapse", 0.46, 1.05);
+      }
+      return;
+    }
     if (["number", "arc", "laser"].includes(kind)) {
       fx.add(kind, p, data);
-      if (kind === "laser" && sound) thump(true);
+      if (kind === "laser") {
+        graphics.burst("laser", p);
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+          el("fx").animate(
+            [{ boxShadow: "inset 0 0 85px #ff124688" }, { boxShadow: "none" }],
+            420,
+          );
+        if (sound) {
+          thump(true);
+          play("boom", 0.36, 1.22);
+        }
+      }
       return;
     }
     if (kind === "xp") {
@@ -258,7 +324,7 @@ export function mountGame(root, { onExit } = {}) {
     }
     if (kind === "loot")
       notify(
-        p ? (cards[p] || instant[p])[0] + " · +10 Scrap" : "Repair · +10 Scrap",
+        p ? (cards[p] || instant[p])[0] + " · +10" : "REPAIR · +10",
       );
     if (kind === "pulse" || kind === "loot") {
       if (sound) chime([330, 660, 990]);
@@ -270,11 +336,10 @@ export function mountGame(root, { onExit } = {}) {
       return;
     }
     if (kind === "slam") stop = 0.03;
-    if (kind === "hit" && p === run.p)
-      el("hpBar").parentElement.animate(
-        [{ background: "#ff6438" }, { background: "transparent" }],
-        400,
-      );
+    if (kind === "hit") {
+      if (p === run.p) fx.flash("tank");
+      else if (p === run.base) fx.flash("hq");
+    }
     graphics.burst(kind, p);
     if (sound) {
       if (kind === "fire" || kind === "boom") thump(kind === "boom");
@@ -295,41 +360,44 @@ export function mountGame(root, { onExit } = {}) {
     until = stop = beat = 0;
     write("notice", "");
     change("playing");
-    if (tier) notify(tier === 1 ? "DEFEND HQ · 3:00" : missions[tier][1], 2.5);
     hud();
   }
 
   function draft() {
-    const owned = Object.keys(run.skills);
-    panel(
-      "draft",
-      "Level " + run.level + " · " + owned.length + "/" + slots + " weapons",
-      "Pick an upgrade",
-    );
+    panel("draft", "", "");
     if (!meta.mute) chime([523, 659, 784, 1046]);
     for (const k of run.draft) {
-      const [name, desc, icon] = cards[k] || instant[k],
-        rank = (run.skills[k] || 0) + 1;
-      const [a, b, fusion] = pairs.find(([a, b]) => k === a || k === b) || [];
+      const [name] = cards[k] || instant[k];
+      const rank = run.skills[k] || 0;
+      const [a, b] = pairs.find(([a, b]) => k === a || k === b) || [];
       const other = k === a ? b : a;
-      button(
-        name + (instant[k] ? "" : " · " + rank + "/3"),
+      const fusion = !instant[k] && !!run.skills[other];
+      previewButton(
+        { key: k, rank, fusion },
         () => {
           run.choose(k);
           change("playing");
           if (!meta.mute) play("upgrade");
         },
-        run.skills[other]
-          ? desc + " · Pair with " + cards[other][0] + " for " + fusion
-          : desc,
-        icon,
+        {
+          label: name,
+          foot: instant[k] ? "" : rankPips(rank, 3, true),
+        },
       );
     }
-    if (run.rerolls && !run.draft.every((k) => instant[k]))
-      button("REROLL × " + run.rerolls, () => {
-        run.reroll();
-        draft();
-      });
+    if (run.rerolls && !run.draft.every((k) => instant[k])) {
+      visualButton(
+        rerollVisual(run.rerolls),
+        () => {
+          run.reroll();
+          draft();
+        },
+        {
+          label: "Reroll",
+          cls: "reroll-btn",
+        },
+      );
+    }
   }
 
   function pause() {
@@ -339,9 +407,9 @@ export function mountGame(root, { onExit } = {}) {
       return;
     }
     if (mode !== "playing") return;
-    panel("paused", missions[tier][0] + " · " + run.score + " KO", "Paused");
-    button("RESUME", pause, null, null, true);
-    button("End run & collect Scrap", finish);
+    panel("paused", "", "Paused");
+    button("RESUME", pause, true);
+    button("End run", finish);
     if (onExit) button("Back to games", exit);
   }
 
@@ -354,7 +422,6 @@ export function mountGame(root, { onExit } = {}) {
   }
 
   function results() {
-    const stats = run.score + " KO · +" + run.scrap + " Scrap";
     if (run.tier) {
       const result = run.won
         ? "Mission " + run.tier + " clear"
@@ -363,70 +430,23 @@ export function mountGame(root, { onExit } = {}) {
           : run.base.health <= 0
             ? "HQ lost"
             : "Tank lost";
-      panel("over", stats, result);
-      const detail = document.createElement("p");
-      detail.textContent = run.won
-        ? run.tier === missions.length - 1
-          ? "All missions cleared"
-          : "Next · " + missions[tier][0] + " — " + missions[tier][1]
-        : clock(Math.ceil(run.remaining)) + " left";
-      el("options").append(detail);
+      panel("over", "+⚙ " + run.scrap, result);
     } else {
-      panel(
-        "over",
-        stats +
-          " · " +
-          (run.delta > 0
-            ? "New best +" + run.delta + "s"
-            : Math.abs(run.delta) + "s from best"),
-        clock(run.t),
-      );
+      panel("over", "+⚙ " + run.scrap, clock(run.t));
     }
     button(
       run.won && tier > run.tier ? "NEXT MISSION" : "PLAY AGAIN",
       () => start(tier),
-      null,
-      null,
       true,
     );
-    button("WORKSHOP · " + meta.scrap + " SCRAP", workshop);
+    button("WORKSHOP · ⚙ " + meta.scrap, workshop);
     button("Choose mode", selectMode);
     if (onExit) button("Back to games", exit);
   }
 
   function hud() {
-    const bar = (id, n) => {
-      const v = Math.max(0, n);
-      if (Math.abs(v - barCache[id]) < 0.001) return;
-      barCache[id] = v;
-      dom[id].style.transform = "scaleX(" + v + ")";
-    };
-    bar("baseBar", run.base.health / run.base.max);
-    bar("hpBar", run.p.health / run.p.max);
-    bar("xp", run.progress);
-    bar("combo", run.combo / 2);
-    write("kills", run.score + " KO ×" + run.multiplier);
-    write("level", "LV " + run.level);
     write("time", clock(tier ? Math.ceil(run.remaining) : run.t));
     dom.time.classList.toggle("urgent", !!tier && run.remaining <= 30);
-    dom.meters.classList.toggle(
-      "critical",
-      run.p.health / run.p.max < 0.2 || run.base.health / run.base.max < 0.2,
-    );
-    write(
-      "charge",
-      run.standUntil > run.t
-        ? "LAST STAND ×2"
-        : run.dodgeUntil > run.t
-          ? "DODGE ×2"
-          : run.blitz > run.t
-            ? "BLITZ ×2"
-            : run.p.shield > 0
-              ? "RAM · " + Math.ceil(run.p.shield) + "s"
-              : run.charged
-                ? "⚡ +30% FIRE"
-                : "",
-    );
     if (tier && run.remaining <= 5 && run.remaining > 0)
       write("notice", Math.ceil(run.remaining));
     else if (run.t >= until) write("notice", "");
@@ -500,16 +520,19 @@ export function mountGame(root, { onExit } = {}) {
           change("victory");
           run.enemies = [];
           run.shots = [];
-          run.strike = null;
+          run.activeStrikes = [];
+          run.blasts = [];
+          run.fissures = [];
+          run.storms = [];
+          run.wind = null;
           run.pulse = run.t;
         } else if (run.over) {
           if (!run.base.health) {
             advance = collapse(effect);
             change("ending");
           } else {
-            afterglow = 1.65;
-            effect("boom", run.p);
-            finish();
+            advance = tankCollapse(effect, run.p);
+            change("ending");
           }
         } else if (run.draft) draft();
       }
@@ -551,6 +574,7 @@ export function mountGame(root, { onExit } = {}) {
         rafId = 0;
       }
       pad.reset();
+      previews.clear();
       if (mode === "playing") pause();
       else if (mode === "ending" || mode === "victory") finish();
       muteAudio();

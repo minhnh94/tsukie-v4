@@ -6,19 +6,39 @@ export function arenaCamera() {
   const marker = new Vector3();
   const origin = new Vector3();
   let portrait = false;
-  function resize(tall) {
+  function resize(w = 2, h = 1) {
+    const tall = h > w;
     portrait = tall;
-    camera.right = tall ? 3.59 : 7.18;
-    camera.left = -camera.right;
-    camera.top = tall ? 7.18 : 3.59;
-    camera.bottom = -camera.top;
+    const aspect = w / Math.max(1, h);
+    let halfW, halfH;
+    if (tall) {
+      if (aspect > 0.5) {
+        halfH = 7.18;
+        halfW = halfH * aspect;
+      } else {
+        halfW = 3.59;
+        halfH = halfW / aspect;
+      }
+    } else {
+      if (aspect >= 2) {
+        halfH = 3.59;
+        halfW = halfH * aspect;
+      } else {
+        halfW = 7.18;
+        halfH = halfW / aspect;
+      }
+    }
+    camera.right = halfW;
+    camera.left = -halfW;
+    camera.top = halfH;
+    camera.bottom = -halfH;
     origin.set(tall ? -4.2 : 0, 18, tall ? 0 : 4.2);
     camera.position.copy(origin);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
   }
-  resize(false);
+  resize(2, 1);
   return {
     camera,
     resize,

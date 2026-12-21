@@ -21,3 +21,29 @@ export function collapse(emit) {
     };
   };
 }
+
+const tankBlasts = [
+  [0, -0.22, -0.18],
+  [0.14, 0.24, 0.16],
+  [0.28, -0.16, 0.22],
+  [0.44, 0, 0],
+];
+export function tankCollapse(emit, p) {
+  let elapsed = 0,
+    next = 0;
+  return function advance(dt) {
+    elapsed += dt;
+    while (next < tankBlasts.length && elapsed >= tankBlasts[next][0]) {
+      const [, dx, dz] = tankBlasts[next++];
+      if (next === tankBlasts.length) {
+        emit("tankBoom", p);
+      } else {
+        emit("rupture", { x: p.x + dx, z: p.z + dz });
+      }
+    }
+    return {
+      slow: elapsed >= 0.44 && elapsed < 1.12,
+      finished: elapsed >= 1.95,
+    };
+  };
+}

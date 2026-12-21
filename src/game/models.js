@@ -68,7 +68,17 @@ export function tank(type = -1, level = 0, { low = false, merged = false } = {})
       parts.length = 0;
     }
   };
-  const color = [0xd73828, 0xff7523, 0x8539be, 0x991639][type] ?? paint;
+  const color =
+    [
+      0xd73828, // 0: grunt
+      0xff7523, // 1: heavy
+      0x8539be, // 2: gunner
+      0x991639, // 3: speeder / boss
+      0x991639, // 4: boss
+      0xb86b24, // 5: mortar
+      0xff2644, // 6: sapper
+      0x4e489e, // 7: shieldbearer
+    ][type] ?? paint;
   const trim = type < 0 ? gold : 0xffe2a2;
   box(dark, 0, 0.14, 0, 0.68, 0.17, 0.43);
   for (const s of [-1, 1]) {
@@ -153,6 +163,24 @@ export function tank(type = -1, level = 0, { low = false, merged = false } = {})
     if (type === 3)
       for (let i = 0; i < 8; i++)
         box(dark, 0, 0.421, 0, 0.85, 0.09, 0.08, 0, (i * Math.PI) / 8);
+  } else if (type === 5) {
+    // Angled heavy mortar cannon
+    drum(dark, 0.16, 0.62, 0, 0.13, 0.44, 0.11, 0, 0, -0.58);
+    drum(0xff9616, 0.27, 0.8, 0, 0.135, 0.07, 0.135, 0, 0, -0.58);
+    box(steel, -0.14, 0.54, 0, 0.24, 0.16, 0.34);
+  } else if (type === 6) {
+    // Volatile kamikaze warhead core
+    drum(0xffd351, 0, 0.56, 0, 0.23, 0.14, 0.18);
+    drum(0xff3b2f, 0, 0.66, 0, 0.15, 0.12, 0.08);
+    for (const s of [-1, 1])
+      box(0xffd351, 0.22, 0.42, s * 0.24, 0.24, 0.08, 0.08);
+  } else if (type === 7) {
+    // Shieldbearer Aegis energy pylon
+    drum(steel, 0, 0.54, 0, 0.24, 0.12);
+    drum(0x66f0ff, 0, 0.72, 0, 0.12, 0.26, 0.15);
+    drum(0xc084ff, 0, 0.88, 0, 0.19, 0.06, 0.19);
+    for (const s of [-1, 1])
+      armor(0x66f0ff, 0, 0.36, s * 0.36, 0.58, 0.14, 0.05);
   } else {
     for (const z of level > 0 ? [-0.077, 0.077] : [0]) {
       box(steel, 0.203, 0.418, z, 0.14, 0.135, 0.147);

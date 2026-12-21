@@ -1,5 +1,6 @@
 import { arenaCamera } from "./camera";
 import { wreckage } from "./wreck";
+import { atmospheres } from "./missions.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Mount, Turn } from "./motion";
@@ -86,7 +87,12 @@ export function view(canvas) {
     ortho = arenaView.camera;
 
   const sun = new T.DirectionalLight(0xffedd0, 2.65);
-  scene.add(sun, new T.HemisphereLight(0xe0f4ff, 0xffb488, 1.5), ground());
+  const hemi = new T.HemisphereLight(0xe0f4ff, 0xffb488, 1.5);
+  scene.add(sun, hemi, ground());
+  const targetBg = new T.Color(0xee9254);
+  const targetSun = new T.Color(0xffedd0);
+  const targetGround = new T.Color(0xffb488);
+  const stormTint = new T.Color(0xd99b52);
   const rim = new T.DirectionalLight(0xc0faff, 1.3);
   rim.position.set(4, 4, -6);
   scene.add(rim);
@@ -150,11 +156,14 @@ export function view(canvas) {
   });
   let activePlayerLevel = -1;
 
-  const enemyTemplates = [0, 1, 2, 3].map((t) => {
+  const ENEMY_TYPES = [0, 1, 2, 3, 5, 6, 7];
+  const ENEMY_SCALES = [0.84, 1.09, 0.97, 1.13, 1.04, 0.78, 1.18];
+  const enemyTemplates = ENEMY_TYPES.map((t, i) => {
     const m = tank(t, 0, { low: true, merged: true });
-    m.scale.setScalar([0.84, 1.09, 0.97, 1.13][t]);
+    m.scale.setScalar(ENEMY_SCALES[i]);
     return m;
   });
+  const enemySlot = (e) => (e.boss ? 3 : e.type >= 5 ? e.type - 1 : e.type);
 
   const oneColor = new T.Color(1, 1, 1);
   const flashColor = new T.Color(6, 6, 6);
@@ -260,7 +269,8 @@ export function view(canvas) {
   const wreck = wreckage(scene);
   const fx = effects(scene, ortho);
   let shake = 0,
-    prevRun;
+    prevRun,
+    tankBlown = false;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const _pos = new T.Vector3();
@@ -365,12 +375,34 @@ export function view(canvas) {
       fx.collect(point);
       return;
     }
+    if (kind === "tankBoom") {
+      tankBlown = true;
+      if (activePlayerLevel >= 0) {
+        const pm = playerModels[activePlayerLevel];
+        pm.visible = false;
+        if (!reduced) fx.destroy(pm, point, 1.12);
+        activePlayerLevel = -1;
+      }
+      sawInst.count = 0;
+      shake = 0.22;
+      fx.burst("collapse", point);
+      return;
+    }
+    if (kind === "strike") {
+      shake = 0.16;
+      fx.burst("boom", point);
+      return;
+    }
+    if (kind === "laser") {
+      shake = 0.14;
+      return;
+    }
     if (kind === "boom" && point !== prevRun?.base && !reduced) {
       if (point === prevRun?.p) {
         const pm = playerModels[prevRun.p.level];
         fx.destroy(pm, point, 1);
       } else if (point.type != null) {
-        const tpl = enemyTemplates[point.boss ? 3 : point.type];
+        const tpl = enemyTemplates[enemySlot(point)];
         fx.destroy(tpl, point, point.boss ? 1.65 : tpl.scale.x);
       }
     }
@@ -407,6 +439,7 @@ export function view(canvas) {
       fx.clear();
       wreck.reset();
       shake = 0;
+      tankBlown = false;
       for (const m of props) m.visible = true;
       for (const m of supplyObjects.values()) releaseSupply(m);
       supplyObjects.clear();
@@ -425,6 +458,8 @@ export function view(canvas) {
     zone.visible = barrel.visible = !title && hq.visible;
     pulse.visible = false;
     if (title) {
+      sun.color.setHex(0xffedd0);
+      hemi.groundColor.setHex(0xffb488);
       hero.scale.setScalar(
         arenaView.portrait ? Math.min(2.25, camera.aspect * 4.2) : 2.65,
       );
@@ -439,6 +474,18 @@ export function view(canvas) {
     }
 
     fx.beginFrame();
+    const atm = atmospheres[run.threatLevel] || atmospheres[1];
+    targetBg.setHex(atm.bg);
+    targetSun.setHex(atm.sun);
+    targetGround.setHex(atm.ground);
+    if (run.wind) {
+      targetBg.lerp(stormTint, 0.35);
+      targetSun.lerp(stormTint, 0.25);
+    }
+    const blend = Math.min(1, dt * 1.8 || 1);
+    scene.background.lerp(targetBg, blend);
+    sun.color.lerp(targetSun, blend);
+    hemi.groundColor.lerp(targetGround, blend);
     const p = run.p;
     let shadowN = 0;
     function pushShadow(x, z, sx, sz = sx, ry = 0) {
@@ -480,15 +527,27 @@ export function view(canvas) {
     if (crateN) crateInst.instanceMatrix.needsUpdate = true;
 
     // Player tank
-    halo.visible = sight.visible = p.health > 0;
-    shield.visible = !p.respawn && p.shield > 0;
-    if (p.health > 0) {
+    const tankAlive = p.health > 0;
+    const tankVisible = tankAlive || !tankBlown;
+    halo.visible = sight.visible = tankAlive;
+    shield.visible = tankAlive && !p.respawn && p.shield > 0;
+    if (tankVisible) {
       if (activePlayerLevel !== p.level) {
         if (activePlayerLevel >= 0) playerModels[activePlayerLevel].visible = false;
         activePlayerLevel = p.level;
         playerModels[activePlayerLevel].visible = true;
       }
       const body = playerModels[activePlayerLevel];
+      if (!tankAlive) {
+        // Shudder violently during pre-explosion chain ruptures
+        const jitter = reduced ? 0 : 0.055;
+        body.position.set(
+          p.x + Math.sin(time * 95) * jitter,
+          0.02 + Math.abs(Math.cos(time * 70)) * jitter,
+          p.z + Math.cos(time * 83) * jitter,
+        );
+        pushShadow(p.x + 0.15, p.z + 0.11, 1.46);
+      } else {
       body.position.set(p.x, 0, p.z);
       const heading = hull.follow(p.hull, dt, 24);
       const distance = Math.hypot(p.x - lastX, p.z - lastZ);
@@ -581,16 +640,17 @@ export function view(canvas) {
       );
       sight.rotation.y = -turn;
       sight.scale.setScalar(1 - 0.34 * playerGun.recoil);
+      }
     } else if (activePlayerLevel >= 0) {
       playerModels[activePlayerLevel].visible = false;
       activePlayerLevel = -1;
       sawInst.count = 0;
     }
 
-    // All enemies batched into <=4 InstancedMeshes
-    const eCounts = [0, 0, 0, 0];
+    // All enemies batched into InstancedMeshes
+    const eCounts = new Array(enemyInst.length).fill(0);
     for (const e of run.enemies) {
-      const idx = e.boss ? 3 : e.type;
+      const idx = enemySlot(e);
       const n = eCounts[idx];
       if (n >= MAX_ENEMIES) continue;
       const inst = enemyInst[idx];
@@ -605,7 +665,7 @@ export function view(canvas) {
       eCounts[idx] = n + 1;
       pushShadow(e.x + 0.15 * s, e.z + 0.11 * s, 1.46 * s);
     }
-    for (let t = 0; t < 4; t++) {
+    for (let t = 0; t < enemyInst.length; t++) {
       enemyInst[t].count = eCounts[t];
       if (eCounts[t]) {
         enemyInst[t].instanceMatrix.needsUpdate = true;
@@ -707,7 +767,7 @@ export function view(canvas) {
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    arenaView.resize(h > w);
+    arenaView.resize(w, h);
     camera.aspect = w / h;
     if (h > w)
       camera.fov = Math.min(

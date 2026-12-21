@@ -19,14 +19,24 @@ export function confine(p) {
   p.x = clamp(p.x, X - 0.32);
   p.z = clamp(p.z, Z - 0.32);
 }
+function pointToSegmentDist(px, pz, ax, az, bx, bz) {
+  const vx = bx - ax,
+    vz = bz - az;
+  const wx = px - ax,
+    wz = pz - az;
+  const lenSq = vx * vx + vz * vz || 1;
+  const t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / lenSq));
+  return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
+}
+
 export class Run {
   constructor(effect = () => {}, meta = {}) {
     this.effect = effect;
     this.meta = { ...meta };
     this.tier = meta.tier ?? 1;
     this.won = false;
-    this.nextStrike = 19;
-    this.strikes = 0;
+    this.nextStrike = this.tier ? 18 : 34;
+    this.strikeCount = 0;
     this.dodgeUntil = 0;
     this.standUntil = 0;
     this.base = {
@@ -45,7 +55,6 @@ export class Run {
       hull: 0,
       max: meta.chassis === "brute" ? 32 : 16,
       cool: 0,
-
       level: meta.chassis === "twin" ? 1 : 0,
     };
     this.base.health = this.base.max;
@@ -67,6 +76,17 @@ export class Run {
     this.items = [];
     this.trails = [];
     this.saws = [];
+    this.activeStrikes = [];
+    this.blasts = [];
+    this.fissures = [];
+    this.storms = [];
+    this.wind = null;
+    this.nextWind = 26;
+    this.nextFissure = 20;
+    this.nextStorm = 24;
+    this.burnCool = 0;
+    this.empJammed = false;
+    this.lavaSlow = false;
     this.skills = {};
     this.p.shield = 0;
     this.ramKills = 0;
@@ -74,12 +94,20 @@ export class Run {
     this.rerolls = meta.reroll || 0;
     this.nextSpawn = 1.35;
     this.nextBoss = this.tier ? bossTimes[0] : 60;
-    this.nextCrate = this.tier === 5 ? Infinity : this.tier ? 62 : 38;
+    this.nextCrate = this.tier === 5 ? 85 : this.tier ? 62 : 38;
     this.nextGunner = 5;
     this.nextPulse = Infinity;
     this.nextTrail = 0;
     this.spawn(2, 0);
     this.spawn(3, 0);
+  }
+  get threatLevel() {
+    if (this.tier) return this.tier;
+    if (this.t >= 230) return 5;
+    if (this.t >= 165) return 4;
+    if (this.t >= 105) return 3;
+    if (this.t >= 50) return 2;
+    return 1;
   }
   get over() {
     return this.won || this.p.health <= 0 || this.base.health <= 0;
@@ -97,10 +125,21 @@ export class Run {
     const boss = type === 4;
     const edge = side % 2 ? 1 : -1;
     const pos = Math.random() * 1.8 - 0.9;
+    const tl = this.threatLevel;
+    const baseHp = [
+      1, // 0: grunt
+      tl >= 4 ? 4 : 3, // 1: heavy
+      2, // 2: gunner
+      1, // 3: speeder
+      14, // 4: boss (overridden below)
+      2, // 5: mortar
+      1, // 6: sapper
+      4, // 7: shieldbearer
+    ][type];
     const health = boss
-      ? Math.round(16 + this.t * 0.12) + (this.tier && this.t >= 150 ? 6 : 0)
-      : [1, this.tier >= 4 ? 5 : 3, 2, 1][type] +
-        Math.floor(this.t / (this.tier ? 165 : 135));
+      ? Math.round(14 + this.t * 0.1 + (tl - 1) * 1.5) +
+        (this.tier && this.t >= 150 ? 4 : 0)
+      : baseHp + Math.floor(this.t / (this.tier ? 170 : 140));
     this.enemies.push({
       x: side < 2 ? edge * (X - 0.35) : pos * X,
       z: side < 2 ? pos * Z : edge * (Z - 0.35),
@@ -109,8 +148,9 @@ export class Run {
       health,
       max: health,
       a: 0,
-      cool: boss ? 1 : 0.35,
+      cool: boss ? 1.2 : type === 5 ? 3.2 : 0.35,
       knock: 0,
+      shielded: false,
     });
   }
   nearest(point, skip = []) {
@@ -198,19 +238,32 @@ export class Run {
       this.effect("stand");
     }
   }
+  armSapper(e) {
+    if (e.armed) return;
+    e.armed = true;
+    this.blasts.push({
+      x: e.x,
+      z: e.z,
+      radius: 0.95,
+      start: this.t,
+      end: this.t + 0.85,
+    });
+  }
   hit(e, n, from, heavy = false) {
     if (e.health <= 0) return;
     const crit = Math.random() < 0.12;
     if (crit) n *= 2;
+    if (e.shielded) n = Math.max(0.5, n * 0.68);
     e.health -= n;
     e.flash = true;
     e.push = angle(from, e);
-    e.knock = e.boss ? 0.3 : heavy ? 6 : 1.4;
-    if (crit || e.boss) this.effect("number", e, { crit, n });
+    e.knock = e.boss ? 0.3 : e.type === 7 ? 0.45 : heavy ? 6 : 1.4;
+    if (crit || e.boss) this.effect("number", e, { crit, n: Math.round(n * 10) / 10 });
     if (e.health > 0) {
       if (!from.seen) this.effect("impact", e);
       return;
     }
+    if (e.type === 6) this.armSapper(e);
     this.score++;
     if (
       this.skills.ram &&
@@ -251,6 +304,15 @@ export class Run {
       bounces: source === this.p ? this.skills.bounce || 0 : 0,
     });
   }
+  queueStrike(x, z, radius = 1.18, fuse = 1.55) {
+    this.activeStrikes.push({
+      x: clamp(x, X - 0.35),
+      z: clamp(z, Z - 0.35),
+      radius,
+      start: this.t,
+      end: this.t + fuse,
+    });
+  }
   weapons(dt) {
     const { p, base: b, skills: s, t } = this;
     const target = this.nearest(p);
@@ -258,9 +320,13 @@ export class Run {
     if (target) p.a = traverse(p.a, angle(p, target), dt, 0.8);
     if ((p.cool -= dt) <= 0 && target) {
       const rail = this.meta.chassis === "rail";
+      const empScale = this.empJammed ? 0.72 : 1;
       p.cool =
         ((this.boosted ? 0.5 : 1) * (rail ? 0.72 : 0.36)) /
-        (pace * (this.charged ? 1.3 : 1) * (1 + 0.05 * (this.meta.rate || 0)));
+        (pace *
+          empScale *
+          (this.charged ? 1.3 : 1) *
+          (1 + 0.05 * (this.meta.rate || 0)));
       const fan = this.volleys % 2 === 0 ? s.fan || 0 : 0;
       for (let i = -fan; i <= fan; i++) this.fire(p, p.a + i * 0.23, -1, rail);
       if (this.meta.chassis === "twin") this.fire(p, p.a + 0.052);
@@ -321,9 +387,19 @@ export class Run {
   }
   enemiesStep(dt) {
     const { p, base: b, t, skills: s } = this;
+    const tl = this.threatLevel;
+    // Update Shieldbearer aura flags
+    const bearers = this.enemies.filter((e) => e.health > 0 && e.type === 7);
+    for (const e of this.enemies) {
+      e.shielded =
+        e.type !== 7 && bearers.some((sb) => dist(e, sb) <= 1.45);
+    }
     for (const e of this.enemies) {
       if (e.health <= 0) continue;
-      const target = e.type === 2 || e.boss ? p : b;
+      const target =
+        e.type === 2 || e.boss || e.type === 5 || (e.type === 6 && dist(e, p) < 3.6)
+          ? p
+          : b;
       e.cool -= dt;
       if (!e.beam) e.a = angle(e, target);
       if (e.boss) {
@@ -343,20 +419,52 @@ export class Run {
         } else if (!e.beam && e.cool <= 0) e.beam = { a: e.a, end: t + 2.5 };
       } else if (e.type === 2 && e.cool <= 0) {
         this.fire(e, e.a, 2);
+        if (tl >= 2) {
+          this.fire(e, e.a - 0.28, 2);
+          this.fire(e, e.a + 0.28, 2);
+        }
         this.effect("enemyFire", e);
-        e.cool = 3.6;
+        e.cool = 4.2;
+      } else if (e.type === 5 && e.cool <= 0) {
+        // Mortar lobs a targeted bombing strike (cap active strikes to keep screen readable)
+        if (this.activeStrikes.length < 3) {
+          const aimX = p.x + (Math.random() - 0.5) * 1.1;
+          const aimZ = p.z + (Math.random() - 0.5) * 1.1;
+          this.queueStrike(aimX, aimZ, 0.96, 1.85);
+          this.effect("enemyFire", e);
+        }
+        e.cool = Math.max(5.4, 6.8 - tl * 0.22);
       }
-      if (!e.beam && (!e.boss || dist(e, p) > 3))
-        move(
-          e,
-          e.a,
-          dt * pace * ([0.53, 0.37, 0.55, 1.7, 0.44][e.type] + t * 0.001),
-        );
+
+      const mortarHold =
+        e.type === 5 &&
+        dist(e, b) < 4.7 &&
+        Math.abs(e.x) < X - 0.75 &&
+        Math.abs(e.z) < Z - 0.5;
+      const speeds = [0.53, 0.37, 0.55, 1.55, 0.44, 0.34, 0.98, 0.35];
+      if (!e.beam && !mortarHold && (!e.boss || dist(e, p) > 3))
+        move(e, e.a, dt * pace * (speeds[e.type] + t * 0.001));
+      if (this.wind) {
+        e.x += this.wind.x * dt * 0.25;
+        e.z += this.wind.z * dt * 0.25;
+      }
       if (e.knock > 0.01) {
         move(e, e.push, dt * e.knock);
         e.knock *= Math.exp(-9 * dt);
       }
       confine(e);
+
+      // Sapper proximity detonation trigger
+      if (
+        e.type === 6 &&
+        (dist(e, p) < 0.98 || dist(e, b) < 1.12)
+      ) {
+        this.armSapper(e);
+        e.health = 0;
+        this.effect("boom", e);
+        continue;
+      }
+
       if (
         s.flame &&
         !(e.burn > t) &&
@@ -380,7 +488,10 @@ export class Run {
         this.effect("slam", p);
       }
       if (e.health > 0 && !e.boss && dist(e, b) < 0.86) {
-        this.damage(b, e.type === 1 ? (this.tier >= 4 ? 22 : 14) : 6);
+        this.damage(
+          b,
+          e.type === 1 || e.type === 7 ? (tl >= 4 ? 22 : 14) : 6,
+        );
         e.health = 0;
         this.effect("boom", e);
       }
@@ -458,7 +569,6 @@ export class Run {
         }
         this.scrap += 10;
         p.health = Math.min(p.max, p.health + 4);
-        // Crates never fill a weapon slot without the player's choice.
         if (i.kind === "chest") {
           const available = Object.keys(this.skills).filter(
             (k) => this.skills[k] < 3,
@@ -483,43 +593,155 @@ export class Run {
       this.draft = draw(this.skills);
     }
   }
-  missionStep(input) {
+  hazardsStep(dt, input) {
+    const { p, base, t } = this;
+    const tl = this.threatLevel;
+
+    // 1. Resolve active bombing strikes
+    const remainingStrikes = [];
+    for (const s of this.activeStrikes) {
+      if (t >= s.end) {
+        const d = dist(s, p);
+        if (d < s.radius) this.damage(p, 3);
+        else if (d < s.radius + 0.28) this.dodge();
+        this.effect("strike", s);
+      } else {
+        remainingStrikes.push(s);
+      }
+    }
+    this.activeStrikes = remainingStrikes;
+
+    // 2. Resolve sapper delayed AoE blasts
+    const remainingBlasts = [];
+    for (const b of this.blasts) {
+      if (t >= b.end) {
+        if (dist(b, p) < b.radius) this.damage(p, 3);
+        if (dist(b, base) < b.radius + 0.4) this.damage(base, 8);
+        this.effect("strike", b);
+      } else {
+        remainingBlasts.push(b);
+      }
+    }
+    this.blasts = remainingBlasts;
+
+    // 3. Scheduled orbital strikes (all missions + Endless after 34s)
+    const quiet = this.tier && t >= 60 && t < 75;
+    if (t >= this.nextStrike && !quiet) {
+      const radius = dist(p, base) || 1;
+      const turn = (p.x * input.z - p.z * input.x) / radius;
+      const predict =
+        this.moving &&
+        Math.abs(turn) > 0.52 &&
+        t > 30 &&
+        this.strikeCount % 3 === 0;
+      this.strikeCount++;
+      const a = angle(base, p) + (turn * pace * 3.6 * 1.55) / radius;
+      const x = predict ? radius * Math.cos(a) : p.x + input.x * 2.3;
+      const z = predict ? radius * Math.sin(a) : p.z + input.z * 2.3;
+      this.queueStrike(x, z, 1.12, 1.7);
+      // Stage 4+ drops occasional double salvo
+      if (tl >= 4 && this.strikeCount % 2 === 0 && this.activeStrikes.length < 3) {
+        const offsetA = Math.random() * Math.PI * 2;
+        this.queueStrike(
+          x + Math.cos(offsetA) * 2.0,
+          z + Math.sin(offsetA) * 1.7,
+          1.02,
+          2.1,
+        );
+      }
+      const interval =
+        (t >= 150 ? 5.0 : 6.8) / (1 + Math.max(0, tl - 1) * 0.04);
+      this.nextStrike = t + Math.max(4.4, interval);
+    }
+
+    // 4. Sandstorm Gusts (Stage 3+ & Endless 105s+)
+    if (tl >= 3) {
+      if (this.wind && t >= this.wind.end) this.wind = null;
+      if (!this.wind && t >= this.nextWind) {
+        const wa = Math.random() * Math.PI * 2;
+        const strength = 0.65 + (tl - 3) * 0.1;
+        this.wind = {
+          x: Math.cos(wa) * strength,
+          z: Math.sin(wa) * strength,
+          a: wa,
+          start: t,
+          end: t + 5.0,
+        };
+        this.nextWind = t + 26;
+        this.effect("hazard", "SANDSTORM");
+      }
+    }
+
+    // 5. Volcanic Lava Fissures (Stage 4+ & Endless 165s+)
+    this.lavaSlow = false;
+    this.burnCool = Math.max(0, this.burnCool - dt);
+    if (tl >= 4) {
+      if (t >= this.nextFissure) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const fx = side * (2.3 + Math.random() * 2.7);
+        const fz = (Math.random() - 0.5) * 4.2;
+        const fa = Math.random() * Math.PI;
+        const half = 1.05;
+        this.fissures.push({
+          x: fx,
+          z: fz,
+          ax: fx - Math.cos(fa) * half,
+          az: fz - Math.sin(fa) * half,
+          bx: fx + Math.cos(fa) * half,
+          bz: fz + Math.sin(fa) * half,
+          width: 0.42,
+          start: t,
+          activeAt: t + 1.8,
+          end: t + 6.0,
+        });
+        this.nextFissure = t + (tl >= 5 ? 15 : 17);
+      }
+      this.fissures = this.fissures.filter((f) => t < f.end);
+      for (const f of this.fissures) {
+        if (t < f.activeAt) continue;
+        const d = pointToSegmentDist(p.x, p.z, f.ax, f.az, f.bx, f.bz);
+        if (d < f.width + 0.25) {
+          this.lavaSlow = true;
+          if (this.burnCool <= 0) {
+            this.damage(p, 1);
+            this.burnCool = 0.9;
+          }
+        }
+      }
+    }
+
+    // 6. EMP Storm Cells (Stage 5 & Endless 230s+)
+    this.empJammed = false;
+    if (tl >= 5) {
+      if (t >= this.nextStorm) {
+        const fromLeft = Math.random() < 0.5;
+        this.storms.push({
+          x: fromLeft ? -X + 0.6 : X - 0.6,
+          z: (Math.random() - 0.5) * 4.4,
+          vx: (fromLeft ? 1 : -1) * (0.9 + Math.random() * 0.35),
+          vz: (Math.random() - 0.5) * 0.45,
+          radius: 1.15,
+          start: t,
+          end: t + 7.5,
+        });
+        this.nextStorm = t + 17;
+      }
+      this.storms = this.storms.filter((s) => t < s.end);
+      for (const s of this.storms) {
+        s.x += s.vx * dt;
+        s.z += s.vz * dt;
+        if (Math.abs(s.z) > Z - 0.8) s.vz *= -1;
+        if (dist(p, s) < s.radius) this.empJammed = true;
+      }
+    }
+  }
+  missionStep() {
     if (this.t >= 60 && !this.relief) {
       this.relief = true;
       this.nextGunner = 75;
       this.p.health = Math.min(this.p.max, this.p.health + 3);
       this.base.health = Math.min(this.base.max, this.base.health + 12);
       this.effect("relief");
-    }
-    if (this.strike && this.t >= this.strike.end) {
-      const d = dist(this.strike, this.p);
-      if (d < this.strike.radius) this.damage(this.p, 3);
-      else if (d < this.strike.radius + 0.28) this.dodge();
-      this.effect("impact", this.strike);
-      this.strike = null;
-    }
-    if (this.t >= this.nextStrike && (this.t < 60 || this.t >= 75)) {
-      // Mark the predicted route, then lock the target so a turn can evade it.
-      const { p, base } = this;
-      const radius = dist(p, base);
-      const turn = (p.x * input.z - p.z * input.x) / radius;
-      const predict =
-        this.moving &&
-        Math.abs(turn) > 0.52 &&
-        this.t > 30 &&
-        this.strikes % 3 === 0;
-      this.strikes++;
-      const a = angle(base, p) + (turn * pace * 3.6 * 1.55) / radius;
-      const x = predict ? radius * Math.cos(a) : p.x + input.x * 2.3;
-      const z = predict ? radius * Math.sin(a) : p.z + input.z * 2.3;
-      this.strike = {
-        x: clamp(x, X - 0.35),
-        z: clamp(z, Z - 0.35),
-        radius: 1.18,
-        start: this.t,
-        end: this.t + 1.55,
-      };
-      this.nextStrike = this.t + (this.t >= 150 ? 4.5 : 6.5);
     }
   }
   tick(dt, input = { x: 0, z: 0 }) {
@@ -531,23 +753,40 @@ export class Run {
     p.shield = Math.max(0, p.shield - dt);
     const oldX = p.x,
       oldZ = p.z;
-    p.x += input.x * dt * pace * 3.6;
-    p.z += input.z * dt * pace * 3.6;
+    const speedMul = this.lavaSlow ? 0.78 : 1;
+    p.x += input.x * dt * pace * 3.6 * speedMul;
+    p.z += input.z * dt * pace * 3.6 * speedMul;
+    if (this.wind) {
+      p.x += this.wind.x * dt;
+      p.z += this.wind.z * dt;
+    }
     if (input.x || input.z) p.hull = Math.atan2(input.z, input.x);
     if (dist(p, b) < hqClearance)
       move(p, angle(b, p), hqClearance - dist(p, b));
     confine(p);
     this.moving = Math.hypot(p.x - oldX, p.z - oldZ) > dt * 0.25;
-    if (this.tier) this.missionStep(input);
+    if (this.tier) this.missionStep();
+    this.hazardsStep(dt, input);
     if (this.over) return;
     if (!this.tier && this.t >= 180 * (this.phase + 1)) {
       this.phase++;
     }
+    const tl = this.threatLevel;
     if (this.t >= this.nextBoss) {
+      const finale = this.tier && this.remaining <= 35;
       this.nextBoss = this.tier
         ? (bossTimes.find((t) => t > this.t) ?? Infinity)
         : this.nextBoss + 60;
-      this.spawn(Math.floor(Math.random() * 2), 4);
+      if (tl >= 5 && finale) {
+        // Twin boss finale in Cataclysm (scaled to 70% HP each for a fair climax)
+        this.spawn(0, 4);
+        this.spawn(1, 4);
+        for (const b of this.enemies.slice(-2)) {
+          b.health = b.max = Math.round(b.max * 0.72);
+        }
+      } else {
+        this.spawn(Math.floor(Math.random() * 2), 4);
+      }
       this.effect("boss");
     }
     if (this.t >= this.nextCrate) {
@@ -560,37 +799,50 @@ export class Run {
       });
     }
     if (this.t >= this.nextSpawn) {
-      const pressure = this.tier ? wave(this.t) : null;
+      const pressure = this.tier ? wave(this.t, this.tier) : null;
       this.nextSpawn += pressure
         ? pressure.spawn
-        : Math.max(0.55, 1.18 / (1 + this.t * 0.003 + this.phase * 0.1));
+        : Math.max(0.38, 1.15 / (1 + this.t * 0.004 + this.phase * 0.14));
       const gunner = this.t >= this.nextGunner;
-      if (gunner) this.nextGunner = this.t + (pressure?.gun ?? 4.8);
+      if (gunner) this.nextGunner = this.t + (pressure?.gun ?? 4.6);
       const r = Math.random();
-      const type = gunner
-        ? 2
-        : (this.phase ||
-              (this.tier && (this.t > 75 || (this.t > 32 && this.t < 60)))) &&
-            r < (this.tier >= 3 ? 0.24 : 0.16)
-          ? 3
-          : this.t > 12 && r > 0.78
-            ? 1
-            : 0;
+      const mortars = this.enemies.filter((e) => e.type === 5).length;
+      const bearers = this.enemies.filter((e) => e.type === 7).length;
+      let type = 0;
       if (gunner) {
-        // Enter across open ground. Leave the player room to see and dodge the first shot.
+        type = 2;
+      } else if (tl >= 4 && this.t > 26 && bearers < 2 && r < 0.08) {
+        type = 7; // Shieldbearer
+      } else if (tl >= 3 && this.t > 18 && r < 0.18) {
+        type = 6; // Kamikaze Sapper
+      } else if (tl >= 2 && this.t > 16 && mortars < 2 && r < 0.27) {
+        type = 5; // Mortar Tank
+      } else if (
+        (this.phase ||
+          (this.tier && (this.t > 75 || (this.t > 32 && this.t < 60)))) &&
+        r < (tl >= 3 ? 0.48 : 0.4)
+      ) {
+        type = 3; // Speeder
+      } else if (this.t > 12 && r > 0.8) {
+        type = 1; // Heavy
+      }
+
+      if (gunner) {
         const nearEnd = Math.abs(p.x) > 2.6;
         this.spawn(nearEnd ? (p.z > 0 ? 2 : 3) : p.x > 0 ? 1 : 0, type);
         const gun = this.enemies.at(-1);
         if (nearEnd) gun.x = p.x * 0.72;
         gun.a = angle(gun, p);
         this.fire(gun, gun.a, 2);
-        if (this.tier >= 2) {
+        if (tl >= 2) {
           this.fire(gun, gun.a - 0.3, 2);
           this.fire(gun, gun.a + 0.3, 2);
         }
         this.effect("enemyFire", gun);
         gun.cool = 3.6;
-      } else this.spawn(Math.floor(Math.random() * 4), type);
+      } else {
+        this.spawn(Math.floor(Math.random() * 4), type);
+      }
     }
     this.weapons(dt);
     this.enemiesStep(dt);
