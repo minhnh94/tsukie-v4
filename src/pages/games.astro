@@ -5,6 +5,7 @@ import SideNavigation from '@/components/SideNavigation.astro';
 import MainContent from '@/components/MainContent.astro';
 import Highlight from '@/components/Highlight.astro';
 import GameCard from '@/components/GameCard.astro';
+import CommentSection from '@/components/CommentSection.astro';
 import Game from '@/game/Game.astro';
 import { games, liveGameIds } from '@/game/catalog';
 
@@ -14,7 +15,7 @@ const liveIds = [...liveGameIds];
 <BaseLayout
   title="Games — tsukie"
   description="Play quick browser games on tsukie. Start with Endless Defense, a 3D arcade tank game, with more games on the way."
-  ogUrl="https://tsukie.com/projects/endless-defense"
+  ogUrl="https://tsukie.com/games"
   ogImage="https://tsukie.com/images/endless-defense-challenge.jpg"
   ogType="website"
 >
@@ -49,6 +50,10 @@ const liveIds = [...liveGameIds];
               <GameCard game={game} />
             ))}
           </div>
+        </section>
+
+        <section>
+          <CommentSection />
         </section>
       </div>
     </MainContent>

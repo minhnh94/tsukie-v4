@@ -7,3 +7,5 @@
 /apps/wallcal/expert-calendar-addon.html https://wallcal.app/expert-calendar-addon/ 301
 /apps/wallcal https://wallcal.app/ 301
 /apps/wallcal/* https://wallcal.app/ 301
+/projects/endless-defense /games 301
+/projects/endless-defense.html /games 301

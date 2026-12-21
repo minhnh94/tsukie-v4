@@ -7,7 +7,7 @@ interface Props {
 
 const { game } = Astro.props;
 const isLive = game.status === 'live';
-const href = `/projects/endless-defense?game=${encodeURIComponent(game.id)}`;
+const href = `/games?game=${encodeURIComponent(game.id)}`;
 ---
 
 {isLive ? (
